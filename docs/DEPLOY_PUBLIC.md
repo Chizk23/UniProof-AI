@@ -69,9 +69,13 @@ Kiến trúc chuẩn đã tối ưu cho dự án (không bị xóa DB sau 30 ng�
    ```
    rồi bấm **Save & Deploy / Restart** để Backend cho phép gọi từ Vercel.
 
+> **Lưu ý Git LFS trên Vercel & Render:** Giữ **Git LFS tắt (OFF)** trên cả **Render** và **Vercel** vì FE và BE không sử dụng các file model Python (~550 MB) — tránh tiêu tốn hạn mức băng thông 1 GB/tháng của GitHub LFS Free.
+
 ---
 
 ## Bước 4 — AI Service (Máy Mac + Cloudflare Tunnel)
+
+> **Cloudflare Tunnel (`./scripts/start-ai-tunnel.sh`)** là đường ống HTTPS nối trực tiếp từ Backend Render vào máy Mac đang chạy trọn bộ 4 model mới (**`ConvNeXt-Small 384`**, **`NER XLM-R ONNX INT8`**, **`VietOCR Fine-tuned`**, **`Orientation 360°`**).
 1. Cài `cloudflared` (nếu chưa có):
    ```bash
    brew install cloudflared
@@ -94,6 +98,6 @@ Kiến trúc chuẩn đã tối ưu cho dự án (không bị xóa DB sau 30 ng�
 3. **Upload ảnh lên Supabase Storage:** Đăng nhập SV, tải 1 ảnh minh chứng → mở lại xem ảnh hiển thị bình thường qua Signed URL.
 4. **AI Mock / AI Thật:**
    - Khi `AI_MODE=MOCK`: phân tích nhanh hoạt động bình thường cả khi tắt máy Mac.
-   - Khi bật `./scripts/start-ai-tunnel.sh` + `AI_MODE=ASSIST`: upload ảnh kiểm tra OCR, `XLM-RoBERTa`, Forensics (bên Khoa/Admin), `EfficientNet-B0`, và link đối chiếu Google/DuckDuckGo.
+   - Khi bật `./scripts/start-ai-tunnel.sh` + `AI_MODE=ASSIST`: upload ảnh kiểm tra OCR, `XLM-RoBERTa`, `NER ONNX INT8`, Forensics (bên Khoa/Admin), `ConvNeXt-Small 384`, và link đối chiếu Google/DuckDuckGo.
 5. **Bảo mật 2 chiều:** Kiểm tra màn hình SV **không** thấy `forensicCheck`/ELA/`anomalyFlags`/`pipelineRuns`.
 6. **Mobile Expo Go bằng 4G:** Đặt biến `EXPO_PUBLIC_API_URL=https://<ten-backend>.onrender.com/api` (khớp `apps/mobile/src/lib/api.ts`) khi chạy Expo Go, hoặc nhập trực tiếp URL Backend Render trong màn hình cấu hình API URL trên app — SV có thể truy cập bằng 4G bất kỳ đâu không cần cùng Wi-Fi!

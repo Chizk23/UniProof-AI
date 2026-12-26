@@ -1,6 +1,6 @@
 {
-  "architecture": "efficientnet_b0",
-  "inputSize": 224,
+  "architecture": "convnext_small",
+  "inputSize": 384,
   "classes": [
     "GIAY_HIEN_MAU",
     "GIAY_KHEN_GCN",
@@ -10,12 +10,14 @@
     "SU_KIEN_TINH_NGUYEN",
     "SU_KIEN_VAN_NGHE_THE_THAO"
   ],
-  "trainedAt": "2026-12-25T17:12:54.481560+00:00",
-  "strategy": "kaggle_gpu_2stage_balanced_train_diffLR_mixup_randomErasing_earlyStop",
-  "bestEpoch": 10,
-  "trainSamples": 653,
+  "trainedAt": "2026-12-26T09:56:09.620742+00:00",
+  "strategy": "kaggle_v2_highres_2stage_diffLR_mixup_tta3",
+  "bestEpoch": 22,
+  "trainSamples": 842,
   "testSamples": 99,
-  "testAccuracy": 0.8586,
-  "macroF1": 0.7835,
-  "weightedF1": 0.8557
+  "testAccuracy": 0.899,
+  "ttaAccuracy": 0.899,
+  "macroF1": 0.8414,
+  "ensembleAccuracy": 0.899,
+  "ensembleMacroF1": 0.8355
 }

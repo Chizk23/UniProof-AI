@@ -1,5 +1,20 @@
 # Nhật ký công việc
 
+## 2026-12-27 — Bước 3: Nạp & Smoke-Test thành công bộ 4 Model AI Production mới (Model 2 v2, NER ONNX INT8, VietOCR Fine-tuned, Orientation 360°)
+
+- **Phạm vi:** [.gitattributes](../.gitattributes) (bổ sung Git LFS cho `*.pt`, `*.pth` cùng `*.onnx`), [apps/ai-service/model/](../apps/ai-service/model/) (`event_scene_classifier.{pt,meta.json}`, `ner_certificate_quantized/*`, `vietocr_vgg_seq2seq.{pth,yml}`, `orientation_360_best.{pt,meta.json}`). *(Chỉ copy file inference production, không copy file rác huấn luyện; không thay đổi code BE/FE/AI hay `schema.prisma`.)*
+- **Thông số 4 model đã nạp:**
+  1. **Model 2 v2 (`event_scene_classifier.pt`, 189 MB, TorchScript — Git LFS `*.pt`):** `convnext_small`, `inputSize=384`, 7 lớp chuẩn, `testAccuracy=89.90%`, `macroF1=84.14%`.
+  2. **Model NER (`ner_certificate_quantized/model_quantized.onnx`, 266 MB, ONNX INT8 — Git LFS `*.onnx`):** `xlm_roberta_base_ner`, `testMicroF1=95.92%`, `testMacroF1=95.92%`.
+  3. **Model VietOCR Fine-tuned (`vietocr_vgg_seq2seq.pth`, 85 MB — Git LFS `*.pth`):** kèm `vietocr_vgg_seq2seq.yml`.
+  4. **Model Orientation 360° (`orientation_360_best.pt`, 6.3 MB, TorchScript — Git LFS `*.pt`):** `mobilenet_v3_small`, 8 góc, `testAccuracy=78.93%`, `macroF1=78.94%`.
+- **Kiểm chứng Smoke-Test thật trên `./venv/bin/python3` (ảnh thật `Bản sao của 1606.png` 1814×1300):**
+  - `./venv/bin/python3 -m py_compile apps/ai-service/src/*.py`: **0 lỗi**.
+  - **Model 2 v2:** `OK` (`load=2514ms`, `infer=1869ms`) → `GIAY_KHEN_GCN` (`98%`, nhãn động `CV Convnext-Small`).
+  - **Orientation 360°:** `OK` (`infer=236ms`) → `0°` (`98.1%`).
+  - **RapidOCR + VietOCR:** `OK` (`load=4531ms`, `infer=3159ms`, `14 boxes`), đọc chuẩn văn bản tiếng Việt trên giấy chứng nhận.
+  - **NER XLM-R ONNX INT8:** `OK` (`load=3125ms`, `infer=59ms`), trích xuất đầy đủ `person`, `event`, `organizer`, `date_text`, `role` offline 100%.
+
 ## 2026-12-27 — Bước 2: Ghép chọn lọc từ `origin/feat/edupoint-polish-20261225` lên nhánh `integrate/polish-and-2models-20261226`
 
 - **Phạm vi:** Ghép chọn lọc 28 file trên nhánh đệm `integrate/polish-and-2models-20261226` (bỏ qua `research/kaggle-ocr-v2/*`; giữ nguyên Deploy Public configs, `apps/mobile/`, `tools/simulator/`, `AppLayout.tsx`, `rubric_xlmr_quantized`, `schema.prisma`; không stage/commit `tests/`).

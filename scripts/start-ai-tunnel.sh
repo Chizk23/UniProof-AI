@@ -24,10 +24,16 @@ if [[ -z "${AI_PIPELINE_TOKEN:-}" ]]; then
   echo "   Nên thêm AI_PIPELINE_TOKEN=<chuoi-bi-mat> vào apps/ai-service/.env và khớp với Render."
 fi
 
-# Chọn Python virtualenv nếu có
+# Chọn Python virtualenv nếu có (ưu tiên ./venv/bin/python3 đã cài đủ torch/onnxruntime/vietocr/rapidocr)
 PYTHON_BIN="python3"
-if [[ -x "$AI_DIR/.venv/bin/python" ]]; then
+if [[ -x "$ROOT_DIR/venv/bin/python3" ]]; then
+  PYTHON_BIN="$ROOT_DIR/venv/bin/python3"
+elif [[ -x "$AI_DIR/.venv/bin/python3" ]]; then
+  PYTHON_BIN="$AI_DIR/.venv/bin/python3"
+elif [[ -x "$AI_DIR/.venv/bin/python" ]]; then
   PYTHON_BIN="$AI_DIR/.venv/bin/python"
+elif [[ -x "$ROOT_DIR/.venv/bin/python3" ]]; then
+  PYTHON_BIN="$ROOT_DIR/.venv/bin/python3"
 elif [[ -x "$ROOT_DIR/.venv/bin/python" ]]; then
   PYTHON_BIN="$ROOT_DIR/.venv/bin/python"
 fi

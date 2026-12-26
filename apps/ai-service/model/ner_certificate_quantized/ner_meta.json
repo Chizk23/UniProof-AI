@@ -1,0 +1,27 @@
+{
+  "modelKey": "xlm_roberta_base_ner",
+  "labels": [
+    "O",
+    "B-PERSON",
+    "I-PERSON",
+    "B-EVENT",
+    "I-EVENT",
+    "B-ORG",
+    "I-ORG",
+    "B-DATE",
+    "I-DATE",
+    "B-ROLE",
+    "I-ROLE"
+  ],
+  "maxLength": 256,
+  "trainedAt": "2026-12-26T07:31:21.093981+00:00",
+  "bestEpoch": 5,
+  "testMicroF1": 0.9592,
+  "testMacroF1": 0.9592,
+  "real20MicroF1": 0.6425,
+  "onnxExported": true,
+  "quantization": "INT8_QUInt8",
+  "modelSizeMb": 266.42,
+  "fp32CpuLatencyMs": 106.7,
+  "int8CpuLatencyMs": 212.2
+}
