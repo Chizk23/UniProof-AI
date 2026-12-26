@@ -404,25 +404,25 @@ export const AppLayout: React.FC = () => {
       
       {/* 1. TOPBAR HEADER (Genesis Precision Header) */}
       <header className="sticky top-0 z-40 bg-[#FFFFFF] border-b border-[#E8E8EC] transition-all print:hidden">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2 sm:gap-4">
           
           {/* Logo & Mobile Menu Button */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-1.5 rounded-[6px] text-[#6B6B6B] hover:text-[#0A0A0A] hover:bg-[#FAFAFA] text-xs font-semibold border border-[#E8E8EC]"
+              className="lg:hidden shrink-0 p-1.5 rounded-[6px] text-[#6B6B6B] hover:text-[#0A0A0A] hover:bg-[#FAFAFA] text-xs font-semibold border border-[#E8E8EC]"
             >
               {mobileMenuOpen ? 'Đóng' : 'Menu'}
             </button>
 
-            <Link to="/" className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6FC2] rounded-[6px]">
+            <Link to="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D6FC2] rounded-[6px]">
               <img
                 src="/dut-logo.png"
                 alt="Logo Đại học Bách Khoa"
-                className="w-8 h-8 object-contain shrink-0"
+                className="w-7 h-7 sm:w-8 sm:h-8 object-contain shrink-0"
               />
-              <div className="flex flex-col">
-                <span className="text-base font-bold font-heading tracking-tight text-[#0A0A0A] leading-none">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm sm:text-base font-bold font-heading tracking-tight text-[#0A0A0A] leading-none">
                   Edu<span className="text-[#1D6FC2]">Point</span>
                 </span>
                 <span className="text-[10px] text-[#6B6B6B] hidden sm:block mt-0.5">
@@ -433,15 +433,15 @@ export const AppLayout: React.FC = () => {
           </div>
 
           {/* Controls: Term Selector, Role Switcher & User Profile */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
             
             {/* Term Selector */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#FAFAFA] border border-[#E8E8EC] rounded-[6px] text-xs font-medium text-[#0A0A0A] transition">
+            <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 bg-[#FFFFFF] hover:bg-[#FAFAFA] border border-[#E8E8EC] rounded-[6px] text-xs font-medium text-[#0A0A0A] transition min-w-0">
               <Calendar className="w-3.5 h-3.5 text-[#1D6FC2] shrink-0" />
               <select
                 value={selectedTermId}
                 onChange={(e) => handleTermChange(e.target.value)}
-                className="bg-transparent border-none text-[#0A0A0A] font-semibold focus:outline-none cursor-pointer text-xs max-w-[125px] sm:max-w-none truncate"
+                className="bg-transparent border-none text-[#0A0A0A] font-semibold focus:outline-none cursor-pointer text-xs max-w-[92px] sm:max-w-none truncate"
                 title="Chọn kỳ học đánh giá"
               >
                 {terms.length > 0 ? (

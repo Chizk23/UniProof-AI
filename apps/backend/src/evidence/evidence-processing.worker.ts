@@ -473,6 +473,17 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
                       warning: analysis.webVerification.warning ?? null,
                     }
                   : null,
+                // Đồng bộ đầy đủ kết quả chấm điểm & kiểm tra (Chốt #3: forensicCheck bị lọc sạch ở sanitizeEvidenceForStudent cho SV)
+                aiConfidenceScore: analysis?.aiConfidenceScore ?? null,
+                tier: analysis?.tier ?? null,
+                scoringProfile: (analysis?.breakdown as any)?.scoringProfile ?? null,
+                scoringProfileLabel: (analysis?.breakdown as any)?.scoringProfileLabel ?? null,
+                scoreBreakdown: analysis?.scoreBreakdown ?? null,
+                qualityCheck: analysis?.qualityCheck ?? null,
+                forensicCheck: analysis?.forensicCheck ?? null,
+                sceneVision: analysis?.sceneVision ?? null,
+                qrVerification: (analysis as any)?.qrVerification ?? null,
+                termMismatch: termDateMismatch,
               } as Prisma.InputJsonValue,
               confidenceScore: (analysis?.aiConfidenceScore ?? 0) / 100,
             },

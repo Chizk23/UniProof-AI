@@ -547,23 +547,33 @@ export const ReviewDetail: React.FC = () => {
 
           {(() => {
             const out = (evidence.aiProcessingJobs?.[0]?.pipelineRuns?.[0]?.output || {}) as Record<string, any>;
-            const forensic = out.forensicCheck || null;
-            const quality = out.qualityCheck || null;
-            const marks = out.documentMarks || (ocr?.extractedFieldsJson as any)?.documentMarks || null;
-            const scene = out.sceneVision || null;
+            const ocrExtra = (ocr?.extractedFieldsJson || {}) as Record<string, any>;
+            const forensic = out.forensicCheck || ocrExtra.forensicCheck || null;
+            const quality = out.qualityCheck || ocrExtra.qualityCheck || null;
+            const marks = out.documentMarks || ocrExtra.documentMarks || null;
+            const scene = out.sceneVision || ocrExtra.sceneVision || null;
+            const qrVerif = out.qrVerification || ocrExtra.qrVerification || null;
+            const scoringProfileLabel = out.breakdown?.scoringProfileLabel || ocrExtra.scoringProfileLabel || null;
             const exif = out.exifData || null;
-            if (!forensic && !quality && !marks && !scene && !exif) return null;
+            if (!forensic && !quality && !marks && !scene && !exif && !qrVerif && !scoringProfileLabel) return null;
             return (
               <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs space-y-2 shadow-sm">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
                     Kiểm tra hình ảnh · Forensics · Bối cảnh
                   </span>
-                  {evidence.evidenceType && (
-                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                      {formatEvidenceTypeLabel(evidence.evidenceType)}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {scoringProfileLabel && (
+                      <span className="rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-800">
+                        {scoringProfileLabel}
+                      </span>
+                    )}
+                    {evidence.evidenceType && (
+                      <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        {formatEvidenceTypeLabel(evidence.evidenceType)}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {forensic && (
@@ -589,6 +599,18 @@ export const ReviewDetail: React.FC = () => {
                     <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
                       <ShieldCheck className="h-3 w-3 text-sky-600" />
                       Dấu đỏ: {marks.sealStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'} · Chữ ký: {marks.signatureStatus === 'PRESENT' ? 'Có' : 'Chưa rõ'}
+                    </span>
+                  )}
+                  {scene?.sceneClass && (
+                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${scene.sceneClass === 'KHONG_PHAI_MINH_CHUNG' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-sky-200 bg-sky-50 text-sky-800'}`}>
+                      Model 2: {scene.sceneClass}
+                      {typeof scene.sceneConfidence === 'number' ? ` (${Math.round(scene.sceneConfidence * 100)}%)` : ''}
+                      {scene.fusionApplied ? ' · Fusion' : ''}
+                    </span>
+                  )}
+                  {qrVerif?.qrFound && (
+                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${qrVerif.matchesDeclared ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                      QR: {qrVerif.matchesDeclared ? 'Hợp lệ & khớp' : 'Có mã QR'}
                     </span>
                   )}
                 </div>

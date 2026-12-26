@@ -1,5 +1,78 @@
 # Nhật ký công việc
 
+## 2026-12-27 — Bước 2: Ghép chọn lọc từ `origin/feat/edupoint-polish-20261225` lên nhánh `integrate/polish-and-2models-20261226`
+
+- **Phạm vi:** Ghép chọn lọc 28 file trên nhánh đệm `integrate/polish-and-2models-20261226` (bỏ qua `research/kaggle-ocr-v2/*`; giữ nguyên Deploy Public configs, `apps/mobile/`, `tools/simulator/`, `AppLayout.tsx`, `rubric_xlmr_quantized`, `schema.prisma`; không stage/commit `tests/`).
+- **Thay đổi chính & 4 chốt bảo vệ:**
+  1. **AI Service (`apps/ai-service/`):** Lấy `ner_extractor.py`, `unorouter_client.py`, `orientation_360_best.{pt,meta.json}`, cập nhật `event_scene_classifier.{pt,meta.json}`, `vietnamese_ocr_engine.py`, `ocr_extractor.py`, `pipeline_orchestrator.py`, `quality_forensics.py`; giữ nguyên `gemini-3.5-flash-lite` & `gemini-3.8-flash` trong `config.py` (Chốt #2); đọc động `architecture` từ `meta.json` trong `face_verifier.py` (Chốt #1); port chọn lọc `schemas.py`, `predictor.py` (ưu tiên `rubric_xlmr_quantized`), `web_search_verifier.py` (giữ `searchEngine` + UnoRouter Web Judge).
+  2. **Backend (`apps/backend/src/evidence/`):** Lưu đủ 12 trường AI mới trong `evidence-processing.worker.ts`; cập nhật `ai-mock.adapter.ts` khớp schema mới; bổ sung backfill trong `evidence.service.ts` và tăng cường `sanitizeEvidenceForStudent` xóa `ocrResults[].extractedFieldsJson.forensicCheck` cùng các dòng `tamper`/`duplicate`/`forensic` trong `scoreBreakdown` cho `STUDENT` (Chốt #3).
+  3. **Frontend (`apps/web/src/`):** Thêm xoay ảnh trước upload (`ImageRotateModal.tsx`, `imageRotate.ts`), 5 nhóm minh chứng (`evidenceTypes.ts` giữ `SEARCH_ENGINE_LABELS`/`resolveSourceTier`), nhãn lệch học kỳ (`criterionAiScoring.ts`, `EvidenceList.tsx`), bảng điểm tin cậy AI (`EvidenceDetail.tsx` đã gỡ hoàn toàn khối `Forensics/ELA` khỏi trang SV — Chốt #3), giữ nguyên công thức 16 tiêu chí ĐHBK trong `ScoreReport.tsx` và bổ sung hiển thị `scoringProfileLabel`, `sceneVision` (Model 2), `qrVerification` cho Cán bộ Khoa trên `ReviewDetail.tsx` (Chốt #4).
+- **Kiểm chứng:**
+  - `python3 -m py_compile apps/ai-service/src/*.py`: **0 lỗi**.
+  - Backend `tsc --noEmit` & `nest build`: **0 lỗi**.
+  - Frontend `tsc --noEmit` & `vite build`: **0 lỗi** (`built in 2.92s`).
+  - Backend pure unit tests (21 suites, thêm test `R7` cho `sanitizeEvidenceForStudent`): **273/273 PASS (0 FAIL)**.
+  - Frontend Node tests (5 suites) + Vitest (`AiResultPanel`): **44/44 PASS (0 FAIL)** → Tổng **317/317 PASS (100%)**.
+
+## 2026-12-26 — Bổ sung Maestro E2E cho App Mobile React Native/Expo (`apps/mobile/` + Android USB)
+
+- **Phạm vi:** Cài đặt `adb 37.0.3` (`android-platform-tools`) và `Maestro CLI 2.14.0` (`~/.maestro/bin/maestro`); tạo bộ kịch bản E2E Native tại [tests/e2e-mobile-maestro/](../tests/e2e-mobile-maestro/) cho 2 chức năng đặc thù không trùng lặp (`01-khieu-nai-phuc-khao.yaml`, `02-bao-sai-ho-so-va-lich-su.yaml`, `run-maestro.sh`). *(0 thay đổi trong `apps/mobile/`, `apps/backend/`, `apps/web/`.)*
+- **Kiểm chứng:** `adb --version` (`1.0.41 / 37.0.3`), `maestro --version` (`2.14.0`), `bash -n tests/e2e-mobile-maestro/run-maestro.sh` (**0 lỗi**). Chờ cắm thiết bị Android bật *USB Debugging* để chạy E2E trực tiếp trên Expo Go.
+
+## 2026-12-26 — Sửa lỗi tràn ngang Header Mobile & Thực thi Vòng 2 (66/66 PASS — 100%)
+
+- **Phạm vi:** [apps/web/src/layouts/AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx#L405-L448) (fix responsive header mobile `390×844` / `360×800`), cùng kết quả chạy Vòng 2 tại `tests/reports/round-2/`, `tests/reports/jmeter/round-2/`, và báo cáo tổng hợp [EduPoint-Test-Report.xlsx](../tests/reports/EduPoint-Test-Report.xlsx). *(Không sửa backend, schema DB hay `apps/mobile`.)*
+- **Sửa lỗi thực tế:** Thu gọn padding, `gap`, kích thước logo (`w-7 h-7 sm:w-8 sm:h-8`) và `max-w-[92px] sm:max-w-none` cho dropdown chọn kỳ trên mobile trong `AppLayout.tsx`, xử lý dứt điểm lỗi tràn ngang `20px` (`410px → ≤390px`) mà không ảnh hưởng giao diện Desktop.
+- **Kết quả thực thi Vòng 2 (`ROUND=2`, `edupoint_sim_db`, `AI_MODE=MOCK`):**
+  - **Unit Testing (27 bộ):** **27/27 PASS (316/316 test con, 100%)**.
+  - **REST API (`postman-cli`):** **13/13 PASS (100%)**.
+  - **Web UI E2E (`1440×900`):** **12/12 PASS (100%)**, ảnh lưu tại `tests/reports/round-2/screenshots/web/`.
+  - **Mobile Responsive (`390×844`):** **8/8 PASS (100%)** (`TC-MB02`, `TC-MB03` chuyển từ `Failed` → `Passed`), ảnh lưu tại `tests/reports/round-2/screenshots/mobile/`.
+  - **Performance (`JMeter 5.6.3` — tăng tải `100 VU` / `60 VU`):** **6/6 PASS (100%)**, `0.00%` lỗi trên toàn bộ `2.780` request mẫu (`Avg 17ms` cổng SV 100 VU, `Avg 35ms` Khoa/Export 60 VU).
+  - **Tổng hợp Vòng 2:** **66/66 Passed (100.00%)**. Đã tắt sạch toàn bộ tiến trình nền.
+
+## 2026-12-26 — Chốt bộ kiểm thử tinh gọn 66 mục (5 loại × 2 chức năng chính theo Mục 4.3) & Thực thi Vòng 1 trên `edupoint_sim_db`
+
+- **Phạm vi:** Dọn bỏ `tests/ai-eval/`, các spec/jmx cũ dư thừa và tái cấu trúc `tests/` theo đúng **66 mục (27 Unit + 13 API + 12 Web + 8 Mobile + 6 JMeter)** khớp Mục 4.3 (`TC-AU*`, `TC-SE*`, `TC-SA*`, `TC-RV*`, `TC-MB*`, `TC-PF*`), cập nhật [tests/api/edupoint.postman_collection.json](../tests/api/edupoint.postman_collection.json), [tests/e2e-web/](../tests/e2e-web/), [tests/e2e-mobile/](../tests/e2e-mobile/), [tests/performance/](../tests/performance/), và [tests/reports/generate-test-report.mjs](../tests/reports/generate-test-report.mjs). *(0 thay đổi trong `apps/backend/src/`, `apps/web/src/`, `apps/ai-service/src/`, `schema.prisma`; không đụng `edupoint_db` hay Supabase.)*
+- **Kết quả thực thi Vòng 1 (5 phân hệ × 2 chức năng chính, `AI_MODE=MOCK`, `edupoint_sim_db`):**
+  - **Unit Testing (`UT-*` — Frontend Web & Backend API):** **27/27 suite PASS (316/316 test con, 100.00%)**.
+  - **REST API & Bảo mật (`postman-cli` — `TC-AU01..07`, `TC-SE01..06`):** **13/13 PASS (100.00%)**.
+  - **Web UI E2E (`Playwright 1440×900` — `TC-SA01..06`, `TC-RV01..06`):** **12/12 PASS (100.00%)**, lưu riêng 12 ảnh vào `tests/reports/round-1/screenshots/web/`.
+  - **Mobile Responsive (`Playwright 390×844` — `TC-MB01..08`):** **6/8 PASS, 2 FAIL (75.00%)** — `TC-MB02`, `TC-MB03` bắt đúng lỗi thật tràn ngang header `scrollWidth=410 > 390px`; lưu riêng 8 ảnh vào `tests/reports/round-1/screenshots/mobile/`.
+  - **Performance (`JMeter 5.6.3` — `TC-PF01..06`, 60/30 VU):** **6/6 PASS (100.00%)**, `0.00%` lỗi trên toàn bộ 1.560 request mẫu.
+  - **Tổng hợp Vòng 1:** **66 ca | 64 Passed | 2 Failed | Coverage 100.00% | Pass Rate 96.97%** → xuất ra [EduPoint-Test-Report.xlsx](../tests/reports/EduPoint-Test-Report.xlsx), [Test-Report-Summary.csv](../tests/reports/Test-Report-Summary.csv), và [TEST_DOCUMENTATION_DRAFT.md](../tests/reports/TEST_DOCUMENTATION_DRAFT.md).
+  - `npm --prefix tests run typecheck`: **0 lỗi**. Đã tắt sạch toàn bộ tiến trình nền.
+
+## 2026-12-26 — Hoàn thiện Giai đoạn T2 Hệ thống Kiểm thử Tự động (Web E2E, Mobile Responsive, JMeter & Báo cáo Word/Excel)
+
+- **Phạm vi:** [tests/package.json](../tests/package.json), [tests/tsconfig.json](../tests/tsconfig.json), [tests/playwright.config.ts](../tests/playwright.config.ts), [tests/.gitignore](../tests/.gitignore), [tests/README.md](../tests/README.md), [tests/e2e-web/](../tests/e2e-web/) (`_helpers.ts` + 4 spec `WEB-01..24`), [tests/e2e-mobile/](../tests/e2e-mobile/) (2 spec `MOB-01..18` cho `390×844` & `360×800`), [tests/performance/](../tests/performance/) (3 kịch bản JMeter 5.6.3 `.jmx` + `run-jmeter.sh`), [tests/reports/generate-test-report.mjs](../tests/reports/generate-test-report.mjs), cùng 2 tệp báo cáo mẫu tự sinh [Test-Report-Summary.csv](../tests/reports/Test-Report-Summary.csv) và [TEST_DOCUMENTATION_DRAFT.md](../tests/reports/TEST_DOCUMENTATION_DRAFT.md). *(0 thay đổi trong `apps/backend/src/`, `apps/web/src/`, `apps/ai-service/src/`, `schema.prisma`; không cần đổi API_CONTRACT/BUSINESS_RULES.)*
+- **Thay đổi thực tế:**
+  1. Cấu hình `tests/playwright.config.ts` với 3 project (`desktop-chrome` `1440×900`, `mobile-iphone-390` `390×844`, `mobile-android-360` `360×800`), xuất báo cáo HTML + `tests/reports/e2e-results.json`, `screenshot: 'only-on-failure'`, mặc định trỏ `TEST_WEB_URL=http://127.0.0.1:5174`.
+  2. Viết 4 file Web E2E (`WEB-01..24`) và 2 file Mobile Responsive (`MOB-01..18`) bám đúng route & nhãn tiếng Việt thật từ `apps/web/src/routes.tsx` và `apps/web/src/pages/**`.
+  3. Viết 3 kịch bản Apache JMeter 5.6.3 `.jmx` (`01-student-portal-load.jmx`, `02-staff-admin-dashboard-load.jmx`, `03-ai-mock-upload-stress.jmx`) hỗ trợ `-Jusers`/`-Jramp`/`-Jloops` cho 3 vòng tăng tải + `run-jmeter.sh`.
+  4. Xây dựng `tests/reports/generate-test-report.mjs` gom số liệu từ 6 nhóm (441 ca tổng hợp) xuất thẳng ra CSV Excel (UTF-8 BOM) và Markdown bản nháp chuẩn ĐHBK/ISTQB.
+- **Kiểm chứng:**
+  - `npm --prefix tests run typecheck` (`tsc --noEmit`): **0 lỗi**.
+  - `xmllint --noout tests/performance/*.jmx`: **3/3 file XML hợp lệ 100%**.
+  - `bash -n tests/performance/run-jmeter.sh` & `bash -n tests/ai-eval/run-ai-tests.sh`: **0 lỗi**.
+  - `node tests/reports/generate-test-report.mjs`: **OK**, sinh `Test-Report-Summary.csv` (152 dòng) & `TEST_DOCUMENTATION_DRAFT.md` (441 ca: 338 Passed, 0 Failed, 101 Pending chờ chạy live trên Simulator, 2 N/A).
+  - *Giới hạn chưa chạy:* Playwright E2E/Mobile và JMeter chưa chạy live vì Simulator `:3100` / `:5174` chưa bật (và `jmeter` chưa cài trên máy).
+
+## 2026-12-26 — Xây dựng Giai đoạn T1 Hệ thống Kiểm thử Tự động (`tests/` — ISTQB / V-Model / Risk-Based Testing)
+
+- **Phạm vi:** [tests/package.json](../tests/package.json), [tests/README.md](../tests/README.md), [tests/api/edupoint.postman_collection.json](../tests/api/edupoint.postman_collection.json), [tests/api/edupoint.postman_environment.json](../tests/api/edupoint.postman_environment.json), [tests/api/run-api-tests.mjs](../tests/api/run-api-tests.mjs), [tests/ai-eval/run-ai-tests.sh](../tests/ai-eval/run-ai-tests.sh), [tests/ai-eval/ai-contract-test.mjs](../tests/ai-eval/ai-contract-test.mjs), [tests/unit/run-unit-tests.mjs](../tests/unit/run-unit-tests.mjs), và báo cáo tự sinh tại `tests/reports/` (`unit-results.json`, `ai-results.json`, `ai-python-results.json`). *(Không chỉnh sửa bất kỳ file production nào trong `apps/backend/src/`, `apps/web/src/`, `apps/ai-service/src/`, `schema.prisma` hay dữ liệu DB thật; không cần cập nhật API_CONTRACT / BUSINESS_RULES vì chưa đổi hành vi ứng dụng.)*
+- **Thay đổi thực tế:**
+  1. Khởi tạo thư mục độc lập `tests/` và `tests/package.json` riêng (mặc định trỏ `SIM_API_URL=http://127.0.0.1:3100/api` trên `edupoint_sim_db`).
+  2. **Nhóm 1 — REST API Automation (`tests/api/`):** Xây dựng Postman Collection v2.1 gồm **40 ca kiểm thử** chia 6 folder (`01-Auth-and-Account`: 7, `02-RBAC-and-IDOR`: 6, `03-Term-Rubric-and-Grounding`: 8, `04-Student-Scoring-and-Evidence`: 7, `05-Staff-Review-and-QuickApprove`: 6, `06-Publish-Appeal-Correction-Reports`: 6) + Environment + runner `run-api-tests.mjs` (hỗ trợ cả `newman` lẫn Node native fallback).
+  3. **Nhóm 2 — Kiểm thử AI (`tests/ai-eval/`):** Tạo `run-ai-tests.sh` (`py_compile` 14 file src + 15 file test Python, tự chạy `pytest` nếu môi trường đã cài) và `ai-contract-test.mjs` (**9 ca `AI-CTR-01..09`** kiểm tra `schemaVersion: "1.0"`, `/health`, 6 kịch bản `GREEN`/`YELLOW_STRONG`/`RED`/`DUPLICATE`/`TIMEOUT`/`HTTP_5XX`, và live `/inspect`, `/compare-ocr`).
+  4. **Nhóm 3 — Truy vết Unit Tests (`tests/unit/`):** Tạo `run-unit-tests.mjs` chạy toàn bộ Backend pure unit tests (loại trừ 3 file `*.integration.test.cjs` ghi DB) + Frontend Node/Vitest tests và gom báo cáo theo phân hệ ra `tests/reports/unit-results.json`.
+- **Kiểm chứng:**
+  - Validate JSON & Postman v2.1 schema (`edupoint.postman_collection.json`, `edupoint.postman_environment.json`) + `node --check` + `bash -n`: **OK (0 lỗi)**.
+  - `node tests/unit/run-unit-tests.mjs`: **316/316 PASS, 0 FAIL, 0 SKIP** (Backend **272/272** qua 21 suites + Frontend **44/44** qua 6 suites), đã xuất `tests/reports/unit-results.json`.
+  - `bash tests/ai-eval/run-ai-tests.sh`: `py_compile` **14 src + 15 test files PASS** (`pytest` chưa cài nên ghi nhận `SKIPPED`).
+  - `node tests/ai-eval/ai-contract-test.mjs`: **7/7 offline contract PASS, 0 FAIL** (2 live HTTP checks `AI-CTR-08..09` bỏ qua an toàn vì AI Service `:8000` chưa bật), đã xuất `tests/reports/ai-results.json`.
+  - *Giới hạn chưa chạy:* Bộ `tests/api/run-api-tests.mjs` (40 ca) chưa chạy live vì Simulator Backend `:3100` chưa bật trong phiên này.
+
 ## 2026-12-26 — Bổ sung cấu hình & tài liệu Deploy Public (Supabase + Render Singapore + Vercel + Cloudflare Tunnel)
 
 - **Phạm vi:** [apps/backend/src/main.ts](../apps/backend/src/main.ts), [apps/web/vercel.json](../apps/web/vercel.json), [render.yaml](../render.yaml), [apps/backend/.env.production.example](../apps/backend/.env.production.example), [apps/web/.env.production.example](../apps/web/.env.production.example), [apps/ai-service/.env.production.example](../apps/ai-service/.env.production.example), [scripts/start-ai-tunnel.sh](../scripts/start-ai-tunnel.sh), [docs/DEPLOY_PUBLIC.md](../docs/DEPLOY_PUBLIC.md). *(Không sửa `apps/ai-service/src/config.py`, DB schema hay logic nghiệp vụ; giữ `apps/ai-service/Dockerfile` sẵn sàng cho Docker/VPS.)*

@@ -162,12 +162,19 @@ function loadRealComponent(filePath, mockModules = {}, transformSource = value =
     }
     if (request.endsWith('/Toast')) return { toast: { success() {}, error() {}, info() {}, warning() {} } };
     if (request.endsWith('/BatchEvidenceUploadModal')) return { BatchEvidenceUploadModal: () => null };
+    if (request.endsWith('/ImageRotateModal')) return { ImageRotateModal: () => null };
     if (request.endsWith('/GroundingBatchHistory')) return { GroundingBatchHistory: () => null };
     if (request.endsWith('/useStudentAssessmentAccess')) {
       return { useStudentAssessmentAccess: () => ({ canEdit: true, isReturned: false, checking: false }) };
     }
     if (request.endsWith('criterionEvidencePolicy')) {
       return loadRealComponent('../src/lib/criterionEvidencePolicy.ts', {});
+    }
+    if (request.endsWith('criterionAiScoring')) {
+      return loadRealComponent('../src/lib/criterionAiScoring.ts', {});
+    }
+    if (request.endsWith('imageRotate')) {
+      return { normalizeAngle: (a) => a, rotateImageDataUrl: async (u) => u };
     }
     if (request.endsWith('evidenceTypes')) {
       return loadRealComponent('../src/lib/evidenceTypes.ts', {});

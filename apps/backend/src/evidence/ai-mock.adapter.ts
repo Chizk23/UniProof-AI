@@ -285,8 +285,17 @@ export class AiMockAdapter {
       sceneVision: {
         detectedBannerText: null,
         sceneContext: 'MOCK: Minh chứng văn bản / giấy chứng nhận · CV EfficientNet-B0: GIAY_KHEN_GCN (92%)',
+        sceneClass: isRedOrDup ? 'KHONG_PHAI_MINH_CHUNG' : 'GIAY_KHEN_GCN',
+        sceneConfidence: isRedOrDup ? 0.35 : 0.92,
+        fusionApplied: false,
         matchesActivity: !isRedOrDup,
         available: true,
+      },
+      qrVerification: {
+        qrFound: false,
+        qrData: null,
+        matchesDeclared: null,
+        confidenceBoost: 0,
       },
       exifData: {
         captureDate: null,
@@ -308,6 +317,8 @@ export class AiMockAdapter {
       breakdown: {
         termDateMismatch: false,
         syntheticGraphicMismatch: false,
+        scoringProfile: 'GIAY_CHUNG_NHAN',
+        scoringProfileLabel: 'Thang điểm Giấy chứng nhận / Giấy xác nhận',
         mockScenario: scenario,
       },
     };

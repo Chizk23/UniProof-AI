@@ -241,3 +241,40 @@ test('R6: EvidenceService.inspectAi & sanitizeAiAnalysisForStudent strip forensi
     else process.env.AI_MODE = prevAiMode;
   }
 });
+
+test('R7: sanitizeEvidenceForStudent strips ocrResults[].extractedFieldsJson.forensicCheck and internal penalty rows from scoreBreakdown', () => {
+  const svc = new EvidenceService({}, {}, {}, {}, new AiMockAdapter());
+  const rawEvidence = {
+    id: 'ev-1',
+    anomalyFlags: ['TAMPER_SUSPECT'],
+    ocrResults: [
+      {
+        id: 'ocr-1',
+        extractedFieldsJson: {
+          aiConfidenceScore: 88,
+          qualityCheck: { passed: true, blurScore: 210 },
+          forensicCheck: { isTampered: true, elaAnomalyScore: 0.42 },
+          scoreBreakdown: [
+            { component: 'base', score: 25, source: 'system', status: 'PASS' },
+            { component: 'quality', score: 15, source: 'quality', status: 'PASS' },
+            { component: 'tamper_penalty', score: -25, source: 'forensics', status: 'FAIL' },
+            { component: 'duplicate_penalty', score: -20, source: 'duplicate_check', status: 'FAIL' },
+            { component: 'forensic_check', score: 0, source: 'forensics', status: 'REVIEW' },
+          ],
+        },
+      },
+    ],
+    verificationResults: [],
+    aiProcessingJobs: [],
+    reviews: [],
+  };
+
+  const sanitized = svc.sanitizeEvidenceForStudent(rawEvidence);
+  const extra = sanitized.ocrResults[0].extractedFieldsJson;
+  assert.equal(extra.forensicCheck, undefined);
+  assert.equal(extra.aiConfidenceScore, 88);
+  assert.deepEqual(
+    extra.scoreBreakdown.map((r) => r.component),
+    ['base', 'quality'],
+  );
+});
