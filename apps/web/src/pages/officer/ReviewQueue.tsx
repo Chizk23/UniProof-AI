@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../lib/apiClient';
 import { useAuth } from '../../context/AuthContext';
@@ -141,6 +142,16 @@ export const ReviewQueue: React.FC = () => {
       requestId.current++;
     };
   }, [termId, status, page, query, classId]);
+
+  const handleRealtimeRefresh = useCallback(() => {
+    void load();
+    void loadSummary();
+  }, [termId, status, page, query, classId]);
+
+  useRealtimeEvents(
+    ['ASSESSMENT_SUBMITTED', 'AI_JOB_UPDATED', 'EVIDENCE_UPDATED', 'REVIEW_COMPLETED'],
+    handleRealtimeRefresh,
+  );
 
   const loadSummary = async () => {
     const generation = ++summaryRequestId.current;

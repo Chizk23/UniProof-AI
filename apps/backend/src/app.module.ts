@@ -17,11 +17,13 @@ import { WorkflowModule } from './evaluation-workflow/workflow.module';
 import { ProfileDataIssuesModule } from './profile-data-issues/profile-data-issues.module';
 import { DeadlineExtensionsModule } from './deadline-extensions/deadline-extensions.module';
 import { GroundingImportModule } from './grounding-import/grounding-import.module';
+import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env'] }),
     PrismaModule,
+    RealtimeModule,
     WorkflowModule,
     AuthModule,
     UsersModule,

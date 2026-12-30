@@ -5,6 +5,7 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { EvidenceService } from './evidence.service';
 import { getAiMode, isAiAssistActive } from './ai-mode';
 import { AiMockAdapter } from './ai-mock.adapter';
+import { RealtimeService } from '../realtime/realtime.service';
 
 type PipelineSuggestion = { criterionId: string; suggestedScore?: number | null; reasoning: string; confidenceScore?: number | null };
 type PipelineErrorCode = 'TIMEOUT' | 'HTTP_5XX' | 'CONTRACT_MISMATCH' | 'NETWORK_ERROR' | 'UNKNOWN';
@@ -41,6 +42,7 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly evidenceService: EvidenceService,
     @Optional() private readonly mockAdapter: AiMockAdapter = new AiMockAdapter(),
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   onModuleInit() {
@@ -63,6 +65,17 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
       const claimed = await this.prisma.aiProcessingJob.updateMany({ where: { id: job.id, status: AiProcessingJobStatus.QUEUED }, data: { status: AiProcessingJobStatus.PROCESSING, startedAt: new Date(), attempts: { increment: 1 } } });
       if (!claimed.count) return;
       await this.processClaimed(job.id);
+      const refreshed = await this.prisma.aiProcessingJob.findUnique({
+        where: { id: job.id },
+        select: { status: true, evidenceId: true, evidence: { select: { studentId: true, student: { select: { class: { select: { facultyId: true } } } } } } },
+      });
+      if (refreshed) {
+        const facId = refreshed.evidence?.student?.class?.facultyId;
+        this.realtime?.emit('AI_JOB_UPDATED', { userIds: [refreshed.evidence.studentId], facultyIds: facId ? [facId] : undefined, roles: ['ADMIN'] }, { jobId: job.id, evidenceId: refreshed.evidenceId, status: refreshed.status });
+        if (refreshed.status === AiProcessingJobStatus.FAILED) {
+          this.realtime?.emit('NOTIFICATION_CREATED', { roles: ['ADMIN'] }, { jobId: job.id, evidenceId: refreshed.evidenceId });
+        }
+      }
     } catch (error) {
       // A polling failure leaves the persistent job available for the next tick.
       console.error('AI evidence queue polling failed', error);

@@ -27,6 +27,7 @@ import { apiClient } from '../lib/apiClient';
 import { useNotificationFeed } from '../hooks/useNotificationFeed';
 import { roleNavigation, currentNavigation, navigationHref, type NavigationItem } from '../lib/roleNavigation';
 import { toast } from '../components/ui/Toast';
+import { connectRealtime, disconnectRealtime, useRealtimeEvents } from '../lib/realtime';
 
 const navIconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   '/student': LayoutDashboard,
@@ -64,6 +65,24 @@ export const AppLayout: React.FC = () => {
 
   const notificationFeed = useNotificationFeed(user?.id, location.pathname === '/notifications' ? location.key : undefined);
   const { items: notifications, unreadCount, loading: notificationsLoading, error: notificationLoadError } = notificationFeed;
+
+  useEffect(() => {
+    if (!user?.id) {
+      disconnectRealtime();
+      return;
+    }
+    connectRealtime();
+    return () => {
+      disconnectRealtime();
+    };
+  }, [user?.id]);
+
+  useRealtimeEvents(
+    ['NOTIFICATION_CREATED', 'PUBLICATION_UPDATED', 'PROFILE_ISSUE_UPDATED'],
+    () => {
+      void notificationFeed.reload();
+    },
+  );
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {

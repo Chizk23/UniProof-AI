@@ -1,14 +1,18 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, ProfileDataIssueStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 
 @Injectable()
 export class ProfileDataIssuesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   async create(actor: any, body: { category: string; content: string }) {
     const currentData = { fullName: actor.fullName, email: actor.email, studentCode: actor.studentCode, classId: actor.classId, facultyId: actor.facultyId };
-    return this.prisma.$transaction(async tx => {
+    const issue = await this.prisma.$transaction(async tx => {
       const issue = await tx.profileDataIssue.create({ data: { reporterId: actor.id, category: body.category.trim(), content: body.content.trim(), currentData: currentData as Prisma.InputJsonValue } });
       if (tx.notification?.createMany && tx.user?.findMany) {
         const admins = await tx.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true } });
@@ -30,6 +34,9 @@ export class ProfileDataIssuesService {
       await tx.auditLog.create({ data: { userId: actor.id, action: 'PROFILE_DATA_ISSUE_REPORTED', entityType: 'ProfileDataIssue', entityId: issue.id, newValue: { category: issue.category } } });
       return issue;
     });
+    this.realtime?.emit('PROFILE_ISSUE_UPDATED', { roles: ['ADMIN'] }, { issueId: issue.id, status: 'OPEN' });
+    this.realtime?.emit('NOTIFICATION_CREATED', { roles: ['ADMIN'] }, { issueId: issue.id });
+    return issue;
   }
 
   mine(userId: string) {
@@ -66,7 +73,7 @@ export class ProfileDataIssuesService {
   }
 
   async resolve(actorId: string, id: string, body: { status: 'RESOLVED' | 'REJECTED'; resolution: string }) {
-    return this.prisma.$transaction(async tx => {
+    const updated = await this.prisma.$transaction(async tx => {
       const issue = await tx.profileDataIssue.findUnique({ where: { id } });
       if (!issue) throw new NotFoundException('Không tìm thấy yêu cầu');
       if (issue.status !== ProfileDataIssueStatus.OPEN) throw new BadRequestException('Yêu cầu đã được xử lý');
@@ -75,5 +82,8 @@ export class ProfileDataIssuesService {
       await tx.auditLog.create({ data: { userId: actorId, action: 'PROFILE_DATA_ISSUE_RESOLVED', entityType: 'ProfileDataIssue', entityId: id, oldValue: { status: issue.status }, newValue: { status: body.status, resolution: body.resolution.trim() } } });
       return updated;
     });
+    this.realtime?.emit('PROFILE_ISSUE_UPDATED', { userIds: [updated.reporterId], roles: ['ADMIN'] }, { issueId: id, status: body.status });
+    this.realtime?.emit('NOTIFICATION_CREATED', { userIds: [updated.reporterId] }, { issueId: id });
+    return updated;
   }
 }

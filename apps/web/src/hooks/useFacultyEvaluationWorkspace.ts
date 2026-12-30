@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRealtimeEvents } from '../lib/realtime';
 import { apiClient } from '../lib/apiClient';
 import type { EvaluationData, EvaluationRow } from '../components/EvaluationBoard';
 import { errorMessage } from '../components/EvaluationBoard';
@@ -111,6 +112,11 @@ export function useFacultyEvaluationWorkspace(termId: string, userId: string) {
     void refresh();
     return () => { generation.current += 1; };
   }, [refresh]);
+
+  useRealtimeEvents(
+    ['ASSESSMENT_SUBMITTED', 'AI_JOB_UPDATED', 'REVIEW_COMPLETED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED'],
+    refresh,
+  );
 
   const current = <T,>(resource: Resource<T>): Resource<T> =>
     resource.key === key ? resource : { key, loading: Boolean(termId) };

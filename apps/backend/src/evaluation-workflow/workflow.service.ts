@@ -1,5 +1,6 @@
 import { criterionReady, criterionComplete } from './evaluation-policy';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { RealtimeService } from '../realtime/realtime.service';
 import { DeadlineExtensionType, Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { WorkflowQueryDto } from './dto/workflow-query.dto';
@@ -37,7 +38,11 @@ export function resolveReopenedReviewScope(input: {
 
 @Injectable()
 export class WorkflowService {
-  constructor(private readonly prisma: PrismaService, private readonly deadlines: DeadlineExtensionsService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly deadlines: DeadlineExtensionsService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   effectiveReviewOrAppeal(studentId: string, termId: string, type: 'REVIEW' | 'APPEAL', db: Prisma.TransactionClient = this.prisma) {
     return this.deadlines.resolve(termId, studentId, type, db);
@@ -504,7 +509,7 @@ export class WorkflowService {
   async send(actor: WorkflowActor, termId: string, studentIds: string[],
     replies: { studentId: string; revision: number; feedback?: string }[] = []) {
     if (actor.role !== Role.STAFF || !studentIds.length || studentIds.length > 100) throw new BadRequestException('Chọn 1–100 phiếu để gửi');
-    return this.prisma.$transaction(async tx => {
+    const result = await this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
       if (!term.workflowEnabled || !['ACTIVE', 'REVIEWING'].includes(term.status)) throw new BadRequestException('Kỳ không nhận kết quả Khoa');
       const responses = new Map(replies.map(r => [r.studentId, r]));
@@ -569,6 +574,9 @@ export class WorkflowService {
       }
       return { sent };
     }, { timeout: 30000 });
+    this.realtime?.emit('HANDOFF_UPDATED', { roles: ['ADMIN'], facultyIds: actor.facultyId ? [actor.facultyId] : undefined }, { termId, sent: result.sent });
+    this.realtime?.emit('NOTIFICATION_CREATED', { roles: ['ADMIN'] }, { termId, sent: result.sent });
+    return result;
   }
 
   async returnResult(actor: WorkflowActor, studentId: string, termId: string, reason: string, revision?: number) {
@@ -727,7 +735,7 @@ export class WorkflowService {
 
   async restoreExcluded(actor: WorkflowActor, studentId: string, termId: string) {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException();
-    return this.prisma.$transaction(async tx => {
+    const result = await this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
       if (term.correctionOnly || term.status === 'CLOSED') throw new BadRequestException('Kỳ đã chốt hoặc chỉ mở để hiệu chỉnh');
       const row = await tx.assessmentHandoff.findUniqueOrThrow({ where: { studentId_termId: { studentId, termId } } });
@@ -780,7 +788,7 @@ export class WorkflowService {
 
   async publish(actor: WorkflowActor, termId: string) {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException();
-    return this.prisma.$transaction(async tx => {
+    const result = await this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
       if (!term.workflowEnabled) throw new BadRequestException('Kỳ lịch sử chỉ được tra cứu');
       if (!['ACTIVE', 'REVIEWING'].includes(term.status)) throw new BadRequestException('Trạng thái kỳ không cho phép công bố');
@@ -856,11 +864,14 @@ export class WorkflowService {
       await this.audit(tx, actor.id, 'PROVISIONAL_RESULTS_PUBLISHED', termId, { termId, count: published });
       return { published };
     }, { timeout: 30000 });
+    this.realtime?.emit('PUBLICATION_UPDATED', { broadcastAll: true }, { termId, published: result.published });
+    this.realtime?.emit('NOTIFICATION_CREATED', { broadcastAll: true }, { termId, published: result.published });
+    return result;
   }
 
   async close(actor: WorkflowActor, termId: string, checkNow?: Date) {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException();
-    return this.prisma.$transaction(async tx => {
+    const result = await this.prisma.$transaction(async tx => {
       const term = await this.lock(tx, termId);
       if (term.status === 'CLOSED') return term;
       const now = checkNow ?? new Date();

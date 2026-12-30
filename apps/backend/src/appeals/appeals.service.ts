@@ -5,7 +5,9 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
+import { RealtimeService } from '../realtime/realtime.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { CreateAppealDto, ResolveAppealDto } from './dto/appeal.dto';
 import { AppealStatus, DeadlineExtensionType, EvidenceStatus, Role } from '@prisma/client';
@@ -50,6 +52,7 @@ export class AppealsService {
     private prisma: PrismaService,
     private workflow: WorkflowService,
     private deadlines: DeadlineExtensionsService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async attachment(actor: { id: string; role: Role; facultyId?: string }, id: string, fileId: string) {
@@ -417,7 +420,7 @@ export class AppealsService {
     if (!appeal) throw new NotFoundException('Không tìm thấy đơn');
     const termId = appeal.termId ?? appeal.evidence?.termId;
     if (!termId) throw new BadRequestException('Không xác định được kỳ');
-    return this.prisma.$transaction(async (tx) => {
+    const resolved = await this.prisma.$transaction(async (tx) => {
       const term = await this.workflow.lock(tx, termId);
       if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       await this.workflow.scope(officer, appeal.studentId, termId, tx);
@@ -543,5 +546,10 @@ export class AppealsService {
       });
       return tx.appeal.findUnique({ where: { id: appealId } });
     });
+    if (resolved) {
+      this.realtime?.emit('APPEAL_UPDATED', { userIds: [resolved.studentId], facultyIds: officer.facultyId ? [officer.facultyId] : undefined, roles: ['ADMIN'] }, { appealId, status: dto.status });
+      this.realtime?.emit('NOTIFICATION_CREATED', { userIds: [resolved.studentId] }, { appealId });
+    }
+    return resolved;
   }
 }

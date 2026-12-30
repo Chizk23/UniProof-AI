@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRealtimeEvents } from '../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../context/AuthContext';
@@ -114,6 +115,15 @@ export const EvaluationBoard: React.FC<{ admin?: boolean; compact?: boolean }> =
     setShowBatchFinalize(false); setBatchFinalizeResult(null); setNotice('');
     setShowQuickApprove(false); setQuickApprovePreview(null); setQuickApproveResult(null); setQuickApproveError('');
   }, [termId, state, classId, facultyId, query, page, pageSize]);
+
+  const bumpRefresh = useCallback(() => {
+    setRefresh(v => v + 1);
+  }, []);
+
+  useRealtimeEvents(
+    ['ASSESSMENT_SUBMITTED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED', 'REVIEW_COMPLETED'],
+    bumpRefresh,
+  );
   const [showQuickApprove, setShowQuickApprove] = useState(false);
   const [quickApprovePreview, setQuickApprovePreview] = useState<any>(null);
   const [quickApproveResult, setQuickApproveResult] = useState<any>(null);

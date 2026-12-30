@@ -1,5 +1,6 @@
 import { isCorrectionOnly } from '../evaluation-workflow/workflow-lock.helper';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { RealtimeService } from '../realtime/realtime.service';
 import { CriterionAssessmentStatus, DeadlineExtensionType, EvidenceStatus, Prisma, Role, TermStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { getAiMode, isAiAssistActive } from '../evidence/ai-mode';
@@ -403,7 +404,12 @@ export function validateVerifiedData(config: Record<string, unknown> | null, dat
 
 @Injectable()
 export class AssessmentsService {
-  constructor(private readonly prisma: PrismaService, private readonly workflow: WorkflowService, private readonly deadlines: DeadlineExtensionsService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly workflow: WorkflowService,
+    private readonly deadlines: DeadlineExtensionsService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {}
 
   async syncStudentGrounding(
     tx: Prisma.TransactionClient,
@@ -996,7 +1002,7 @@ export class AssessmentsService {
   }
 
   async submitSelfAssessment(studentId: string, termId: string) {
-    return this.workflow.studentEdit(studentId, termId, async tx => {
+    const result = await this.workflow.studentEdit(studentId, termId, async tx => {
       const { version, drafts: currentDrafts, isNewWorkflow, result } = await this.checkSubmission(tx, studentId, termId);
       if (!version || !result.canSubmit) {
         throw new BadRequestException({ message: result.blockers.join('; '), blockers: result.blockers, warnings: result.warnings });
@@ -1087,6 +1093,10 @@ export class AssessmentsService {
       await tx.auditLog.create({ data: { userId: studentId, action: 'ASSESSMENT_SUBMITTED', entityType: 'AssessmentSubmission', entityId: submission.id, newValue: { status: 'SUBMITTED', rubricVersionId: version.id, evidenceCount: currentDrafts.length } } });
       return { submission, submittedEvidenceCount: currentDrafts.length };
     });
+    const studentFacultyId = (await this.prisma.user.findUnique({ where: { id: studentId }, select: { class: { select: { facultyId: true } } } }))?.class?.facultyId;
+    this.realtime?.emit('ASSESSMENT_SUBMITTED', { userIds: [studentId], facultyIds: studentFacultyId ? [studentFacultyId] : undefined, roles: ['ADMIN'] }, { studentId, termId });
+    this.realtime?.emit('NOTIFICATION_CREATED', { userIds: [studentId], facultyIds: studentFacultyId ? [studentFacultyId] : undefined }, { studentId, termId });
+    return result;
   }
 
   async returnSelfAssessment(staff: { id: string; role: Role; facultyId?: string | null }, studentId: string, termId: string, reason: string) {

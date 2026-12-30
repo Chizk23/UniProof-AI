@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { apiClient } from '../../lib/apiClient';
 import { PageHeader } from '../../components/shared/PageHeader';
+import { useRealtimeEvents } from '../../lib/realtime';
 
 type Issue = {
   id: string;
@@ -62,6 +63,8 @@ export const ProfileDataIssues: React.FC<{ embedded?: boolean }> = ({ embedded =
       }
     }
   }, [status, page]);
+
+  useRealtimeEvents(['PROFILE_ISSUE_UPDATED'], load);
 
   useEffect(() => {
     void load();

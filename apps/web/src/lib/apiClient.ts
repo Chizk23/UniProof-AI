@@ -97,7 +97,7 @@ export const apiClient = {
     return {
       items,
       total: Number(response.data.meta?.total ?? items.length),
-      counts: response.data.meta?.counts,
+      counts: response.data.meta?.counts ?? response.data.meta?.meta?.counts,
     };
   },
   async getEvaluationWorkflow(termId: string, params?: { classId?: string; facultyId?: string; q?: string; state?: string; page?: number; pageSize?: number }) {

@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
@@ -47,6 +48,15 @@ export const AdminDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const bumpAdminRefresh = useCallback(() => {
+    setRefreshKey((v) => v + 1);
+  }, []);
+
+  useRealtimeEvents(
+    ['ASSESSMENT_SUBMITTED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED', 'APPEAL_UPDATED', 'PROFILE_ISSUE_UPDATED'],
+    bumpAdminRefresh,
+  );
 
   useEffect(() => {
     let cancelled = false;

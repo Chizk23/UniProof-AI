@@ -59,3 +59,9 @@ apps/backend/uploads/
 
 # AI service local web verification cache
 *.sqlite3
+
+# Database backups and generated report screenshots
+apps/backend/prisma/backups/
+docs/report-screenshots/
+postgres-status-report.json
+edupoint-db-export.json

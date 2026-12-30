@@ -1,5 +1,6 @@
 import { supplementLimit } from '../evaluation-workflow/evaluation-policy';
-import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException, Optional } from '@nestjs/common';
+import { RealtimeService } from '../realtime/realtime.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { WorkflowService } from '../evaluation-workflow/workflow.service';
 import { ReviewDecisionDto, VerificationSourceDto } from './dto/review.dto';
@@ -16,7 +17,11 @@ import {
 
 @Injectable()
 export class ReviewsService {
-  constructor(private prisma: PrismaService, private workflow: WorkflowService) { }
+  constructor(
+    private prisma: PrismaService,
+    private workflow: WorkflowService,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) { }
 
   // ==========================================
   // REVIEW QUEUE (OFFICER)
@@ -217,7 +222,7 @@ export class ReviewsService {
     }
 
     const targetCriterionId = dto.criterionId || evidence.criterionAssessment?.criterionId || undefined;
-    return this.workflow.edit(officer, evidence.studentId, evidence.termId, async (tx) => {
+    const updatedEvidence = await this.workflow.edit(officer, evidence.studentId, evidence.termId, async (tx) => {
       const current = await tx.evidence.findUniqueOrThrow({ where: { id: evidenceId } });
       if (current.lockedById && current.lockedById !== officer.id && current.lockedAt && Date.now() - current.lockedAt.getTime() < 15 * 60 * 1000) throw new ConflictException('Hồ sơ đang được cán bộ khác xử lý');
       if (dto.expectedVersion !== undefined && current.version !== dto.expectedVersion) throw new ConflictException('Minh chứng đã thay đổi từ lúc mở trang; hãy tải lại trước khi quyết định');
@@ -376,6 +381,9 @@ export class ReviewsService {
 
       return updatedEvidence;
     }, 'review', targetCriterionId);
+    this.realtime?.emit('REVIEW_COMPLETED', { userIds: [evidence.studentId], facultyIds: officer.facultyId ? [officer.facultyId] : undefined, roles: ['ADMIN'] }, { evidenceId, termId: evidence.termId, action: dto.action });
+    this.realtime?.emit('NOTIFICATION_CREATED', { userIds: [evidence.studentId] }, { evidenceId, termId: evidence.termId });
+    return updatedEvidence;
   }
 
   async previewQuickApproveQueue(
@@ -617,6 +625,11 @@ export class ReviewsService {
       } catch (err: any) {
         skipped.push({ id: evidenceId, reason: err?.message || 'Không thể duyệt nhanh hồ sơ này' });
       }
+    }
+
+    if (approvedIds.length > 0) {
+      this.realtime?.emit('REVIEW_COMPLETED', { facultyIds: officer.facultyId ? [officer.facultyId] : undefined, roles: ['ADMIN'] }, { approvedCount: approvedIds.length });
+      this.realtime?.emit('NOTIFICATION_CREATED', { roles: ['STUDENT'] }, { approvedCount: approvedIds.length });
     }
 
     return {
