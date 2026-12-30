@@ -37,6 +37,7 @@ export const EvidenceList: React.FC = () => {
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [categories, setCategories] = useState<RubricCategory[]>([]);
   const [criteria, setCriteria] = useState<Criterion[]>([]);
+  const [allTermEvidences, setAllTermEvidences] = useState<Evidence[]>([]);
   const requestGen = useRef(0);
 
   // Đồng bộ URL ?termId=... nếu chưa có param
@@ -66,28 +67,38 @@ export const EvidenceList: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  useEffect(() => {
+  const refreshAssessmentSnapshot = useCallback(async () => {
     if (!effectiveTermId) return;
-    apiClient.getRubric(effectiveTermId)
-      .then((res) => {
-        const cats = res.categories || [];
+    try {
+      const res = await apiClient.getMyAssessments(effectiveTermId);
+      const cats = res.categories || [];
+      setCategories(cats);
+      setCriteria(cats.flatMap((c) => c.criteria));
+    } catch {
+      try {
+        const fallback = await apiClient.getRubric(effectiveTermId);
+        const cats = fallback.categories || [];
         setCategories(cats);
         setCriteria(cats.flatMap((c) => c.criteria));
-      })
-      .catch(() => {
+      } catch {
         setCategories([]);
         setCriteria([]);
-      });
+      }
+    }
   }, [effectiveTermId]);
+
+  useEffect(() => {
+    void refreshAssessmentSnapshot();
+  }, [refreshAssessmentSnapshot]);
 
   const estimateSummary = useMemo(
     () =>
       computeStudentEstimatedScores({
         categories,
-        evidences,
+        evidences: allTermEvidences.length ? allTermEvidences : evidences,
         term: selectedTerm,
       }),
-    [categories, evidences, selectedTerm],
+    [categories, allTermEvidences, evidences, selectedTerm],
   );
 
   const fetchEvidences = async () => {
@@ -95,17 +106,25 @@ export const EvidenceList: React.FC = () => {
     setIsLoading(true);
     setLoadError('');
     try {
-      const res = await apiClient.getEvidencesPage({
-        studentId: user.id,
-        termId: effectiveTermId,
-        statusGroup: filterTab,
-        search: debouncedSearch || undefined,
-        page,
-        pageSize,
-      });
+      const needsFullList = filterTab !== 'ALL' || Boolean(debouncedSearch) || page > 1;
+      const [res, fullList] = await Promise.all([
+        apiClient.getEvidencesPage({
+          studentId: user.id,
+          termId: effectiveTermId,
+          statusGroup: filterTab,
+          search: debouncedSearch || undefined,
+          page,
+          pageSize,
+        }),
+        needsFullList
+          ? apiClient.getEvidences({ studentId: user.id, termId: effectiveTermId, page: 1, pageSize: 200 }).catch(() => null)
+          : Promise.resolve(null),
+        refreshAssessmentSnapshot(),
+      ]);
       if (currentGen !== requestGen.current) return;
       setEvidences(res.items);
       setTotal(res.total);
+      setAllTermEvidences(fullList ?? res.items);
       if (res.counts) {
         setCounts(res.counts);
       }
@@ -230,7 +249,7 @@ export const EvidenceList: React.FC = () => {
         user={{ fullName: user?.fullName || '', studentCode: user?.studentCode }}
         criteria={criteria}
         categories={categories}
-        existingEvidences={evidences}
+        existingEvidences={allTermEvidences.length ? allTermEvidences : evidences}
         term={selectedTerm}
         onSaved={() => fetchEvidences()}
       />
