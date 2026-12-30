@@ -11,6 +11,10 @@ export interface ResponseEnvelope<T> {
 @Injectable()
 export class ResponseInterceptor<T> implements NestInterceptor<T, ResponseEnvelope<T>> {
   intercept(context: ExecutionContext, next: CallHandler): Observable<ResponseEnvelope<T>> {
+    const req = context.switchToHttp().getRequest<{ url?: string }>();
+    if (req?.url?.includes('/realtime/stream')) {
+      return next.handle() as unknown as Observable<ResponseEnvelope<T>>;
+    }
     return next.handle().pipe(
       map((res) => {
         // Nếu response đã là envelope
