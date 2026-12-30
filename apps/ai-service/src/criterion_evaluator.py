@@ -75,8 +75,15 @@ def _matches_requirement(key: str, text: str, activity_name: str, criterion: dic
         confirmed = _contains(combined, CONFIRMATION_TERMS) and _contains(combined, AUTHORITY_TERMS)
         return organizer and confirmed
     if key == "awardTier":
-        related = _contains(combined, ("nghien cuu khoa hoc", "olympic"))
-        return related and _contains(combined, ("tham gia", "du thi", "dat giai", "giai"))
+        related = _contains(
+            combined,
+            (
+                "nghien cuu khoa hoc", "olympic", "hung bien", "cuoc thi",
+                "hackathon", "lap trinh", "sang tao", "giai nhat", "giai nhi",
+                "giai ba", "giai khuyen khich", "huy chuong",
+            ),
+        )
+        return related and _contains(combined, ("tham gia", "du thi", "dat giai", "giai", "cuoc thi", "hackathon", "huy chuong"))
     if key == "verifiedActivityCount":
         code = str(criterion.get("code") or "")
         activity_groups = {
@@ -271,6 +278,25 @@ def evaluate_criterion(
             "reason": "Một phần điều kiện không thể kiểm tra chỉ từ OCR; cần cán bộ đối chiếu rubric và hồ sơ gốc.",
         })
     if match_score < MATCH_THRESHOLD:
+        target_code = str(criterion.get("code") or "")
+        pred_code = str((ml_prediction or {}).get("predictedCriterionCode") or "")
+        pred_conf = float((ml_prediction or {}).get("confidence") or 0.0)
+        has_web_support = bool(web_snippet and web_snippet.strip())
+        if (pred_code and target_code and pred_code == target_code and pred_conf >= 0.55) or has_web_support:
+            scoring_key = required[0] if required else ""
+            est_score = _score_for_full_match(config, max_score, scoring_key, f"{text}\n{activity}")
+            return _with_ml({
+                "status": "NEEDS_HUMAN_REVIEW",
+                "matchScore": match_score,
+                "threshold": MATCH_THRESHOLD,
+                "suggestedScore": min(max_score, max(0, est_score)) if est_score is not None else None,
+                "matchedRequirements": matched,
+                "missingRequirements": missing,
+                "reason": (
+                    "Đã tìm thấy hoạt động/dấu hiệu phù hợp tiêu chí qua AI hoặc nguồn đối chiếu; "
+                    "AI tạm đề xuất điểm tham khảo, chờ Cán bộ Khoa xác nhận sinh viên tham gia."
+                ),
+            })
         return _with_ml({
             "status": "NOT_MATCHED",
             "matchScore": match_score,

@@ -503,15 +503,22 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           });
         }
         const article = analysis?.webVerification?.articleTitle;
+        const articleUrl = analysis?.webVerification?.articleUrl;
         const webYearMismatch = analysis?.webVerification?.yearMismatch === true;
         const webYearUnverified = !webYearMismatch && analysis?.webVerification?.yearUnverified === true;
-        const officialWebVerified = Boolean(article && !webYearMismatch && (analysis?.webVerification?.confidenceBoost ?? 0) >= 20);
+        const officialWebVerified = Boolean((article || articleUrl) && !webYearMismatch && (analysis?.webVerification?.confidenceBoost ?? 0) >= 20);
+        const hasWebActivityMatch = Boolean(
+          (article || articleUrl) &&
+          !webYearMismatch &&
+          !webYearUnverified &&
+          ((analysis?.webVerification?.confidenceBoost ?? 0) > 0 || (analysis?.webVerification?.matchScore ?? 0) >= 0.6),
+        );
         await tx.verificationResult.create({
           data: {
             evidenceId: job.evidenceId,
-            verificationLevel: officialWebVerified ? 2 : article ? 4 : 1,
+            verificationLevel: officialWebVerified ? 2 : hasWebActivityMatch ? 3 : article ? 4 : 1,
             status: documentMismatch ? 'INVALID' : 'NEEDS_HUMAN_REVIEW',
-            activityExistsVerified: !documentMismatch && officialWebVerified,
+            activityExistsVerified: !documentMismatch && hasWebActivityMatch,
             studentParticipationVerified: false,
             sourceDescription: [
               `AI ${analysis?.pipelineMode ?? 'pipeline'}: ${analysis?.aiConfidenceScore ?? 0}/100 (${analysis?.tier ?? 'chưa phân loại'}).`,

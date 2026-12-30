@@ -751,7 +751,7 @@ export const EvidenceDetail: React.FC = () => {
                 )}
                 {!webVerif?.yearMismatch && !webVerif?.yearUnverified && sourceTier && sourceTier !== 'official' && (
                   <p className="text-[11px] text-slate-600 pt-1 border-t border-emerald-200/70">
-                    Lưu ý: Nguồn {sourceTier === 'social' ? 'mạng xã hội / Fanpage' : sourceTier === 'news' ? 'báo chí' : 'công khai'} chỉ cộng điểm tin cậy tham khảo, không tự bật <strong>ĐÃ XÁC NHẬN</strong> ở Câu hỏi 1 (chỉ nguồn chính thống <code>.edu.vn</code> / Trường hoặc danh sách điểm danh mới tự xác nhận).
+                    Nguồn {sourceTier === 'social' ? 'mạng xã hội / Fanpage' : sourceTier === 'news' ? 'báo chí' : 'công khai'} đã khớp tên hoạt động (Câu hỏi 1: <strong>ĐÃ XÁC NHẬN</strong>); Câu hỏi 2 (Sinh viên có tham gia) sẽ chuyển xanh khi Cán bộ Khoa duyệt minh chứng.
                   </p>
                 )}
               </div>

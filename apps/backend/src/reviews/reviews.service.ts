@@ -299,6 +299,9 @@ export class ReviewsService {
       }
 
       // 3. Cập nhật Evidence & giải phóng Lock. Xác minh minh chứng không ghi điểm.
+      if (dto.action === ReviewDecision.APPROVED) {
+        await this.markParticipationVerifiedOnApprove(tx, evidenceId);
+      }
       const updatedEvidence = await tx.evidence.update({
         where: { id: evidenceId },
         data: {
@@ -564,6 +567,7 @@ export class ReviewsService {
             },
           });
           await tx.supplementRequest.updateMany({ where: { evidenceId, resolvedAt: null }, data: { resolvedAt: new Date() } });
+          await this.markParticipationVerifiedOnApprove(tx, evidenceId);
           const updated = await tx.evidence.update({
             where: { id: evidenceId },
             data: { status: EvidenceStatus.APPROVED, version: { increment: 1 }, lockedById: null, lockedAt: null },
@@ -638,6 +642,34 @@ export class ReviewsService {
       approvedIds,
       skipped,
     };
+  }
+
+  private async markParticipationVerifiedOnApprove(tx: any, evidenceId: string) {
+    if (!tx.verificationResult?.findFirst) return;
+    const latest = await tx.verificationResult.findFirst({
+      where: { evidenceId },
+      orderBy: { verifiedAt: 'desc' },
+    });
+    if (latest && tx.verificationResult.update) {
+      await tx.verificationResult.update({
+        where: { id: latest.id },
+        data: {
+          studentParticipationVerified: true,
+          status: 'VERIFIED',
+        },
+      });
+    } else if (tx.verificationResult.create) {
+      await tx.verificationResult.create({
+        data: {
+          evidenceId,
+          verificationLevel: 2,
+          status: 'VERIFIED',
+          activityExistsVerified: true,
+          studentParticipationVerified: true,
+          sourceDescription: 'Cán bộ Khoa đã kiểm tra minh chứng và xác nhận sinh viên có tham gia.',
+        },
+      });
+    }
   }
 
   async addSource(evidenceId: string, officer: any, dto: VerificationSourceDto) {
