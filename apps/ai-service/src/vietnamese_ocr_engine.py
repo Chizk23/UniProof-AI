@@ -62,12 +62,13 @@ _VIETOCR_INSTANCE: Any = None
 _VIETOCR_ERROR: Optional[str] = None
 _ORIENTATION_MODEL: Any = None
 _ORIENTATION_ANGLES: list[int] = [0, 45, 90, 135, 180, 225, 270, 315]
+_ORIENTATION_INPUT_SIZE: int = 224
 _ORIENTATION_LOAD_ATTEMPTED = False
 
 
 def _predict_orientation_360(image: Image.Image) -> tuple[int, float]:
-    """Dự đoán góc xoay (8 góc 360°) bằng MobileNetV3-Small TorchScript đã train trên Kaggle."""
-    global _ORIENTATION_MODEL, _ORIENTATION_ANGLES, _ORIENTATION_LOAD_ATTEMPTED
+    """Dự đoán góc xoay (8 góc 360°) bằng MobileNetV3 TorchScript đã train trên Kaggle."""
+    global _ORIENTATION_MODEL, _ORIENTATION_ANGLES, _ORIENTATION_INPUT_SIZE, _ORIENTATION_LOAD_ATTEMPTED
     if not _ORIENTATION_LOAD_ATTEMPTED:
         _ORIENTATION_LOAD_ATTEMPTED = True
         model_dir = Path(__file__).resolve().parents[1] / "model"
@@ -83,6 +84,8 @@ def _predict_orientation_360(image: Image.Image) -> tuple[int, float]:
                     meta = _json.loads(meta_path.read_text(encoding="utf-8"))
                     if isinstance(meta.get("angles"), list) and meta["angles"]:
                         _ORIENTATION_ANGLES = [int(a) for a in meta["angles"]]
+                    if meta.get("inputSize"):
+                        _ORIENTATION_INPUT_SIZE = int(meta["inputSize"])
             except Exception as exc:
                 logger.debug("Không tải được orientation_360_best.pt: %s", exc)
                 _ORIENTATION_MODEL = None
@@ -91,7 +94,7 @@ def _predict_orientation_360(image: Image.Image) -> tuple[int, float]:
     try:
         import torch
 
-        im = image.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
+        im = image.convert("RGB").resize((_ORIENTATION_INPUT_SIZE, _ORIENTATION_INPUT_SIZE), Image.Resampling.BILINEAR)
         arr = np.asarray(im, dtype=np.float32) / 255.0
         mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         std = np.array([0.229, 0.224, 0.225], dtype=np.float32)

@@ -1,5 +1,64 @@
 # Nhật ký công việc
 
+## 2026-12-30 — Hiển thị điểm ước tính tạm trước khi nộp phiếu phía Sinh viên (Read-Only FE)
+
+- **Phạm vi:**
+  - Tạo helper read-only [apps/web/src/lib/studentEstimatedScore.ts](../apps/web/src/lib/studentEstimatedScore.ts) và unit test [apps/web/src/lib/studentEstimatedScore.test.ts](../apps/web/src/lib/studentEstimatedScore.test.ts) tái hiện đúng công thức ĐHBK (`TC4, 5, 8, 9` cổ vũ cận biên `0.5x`, `10, 12` kép, `13, 14, 15/16` đối chiếu `TC14`, khử trùng `activityId`, loại trừ minh chứng thiếu tệp hoặc sai học kỳ `0đ`, kẹp trần Khung `20/25/20/25/10` và tổng ≤ `100đ`).
+  - Cập nhật [apps/web/src/pages/student/ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx): hiển thị badge `Dự kiến: X / Max đ`, cảnh báo `0 đ (Sai học kỳ)`, nút 1-click `Áp dụng` từng tiêu chí, dòng `Điểm dự kiến (nếu minh chứng được duyệt): XX / 100` + nút `Áp dụng tất cả đề xuất` trên thanh tổng dưới đáy, và chú thích cột `ĐIỂM GỢI Ý` rõ ràng hơn.
+  - Cập nhật [apps/web/src/components/student/BatchEvidenceUploadModal.tsx](../apps/web/src/components/student/BatchEvidenceUploadModal.tsx): hiển thị điểm dự kiến cộng thêm cho từng ảnh (hoặc `0 đ — sai học kỳ`) và checkbox mặc định tắt `Tự điền điểm ước tính vào cột Tự đánh giá`.
+  - **Bảo toàn nguyên tắc an toàn:** 0 thay đổi `schema.prisma`, 0 thay đổi Backend/API, không ghi điểm nháp vào `CriterionAssessment.suggestedScore`, không lộ `forensicCheck`/ELA/`anomalyFlags`. *(Không đổi hợp đồng API hay quy chế nên không cần sửa API_CONTRACT/BUSINESS_RULES.)*
+- **Kiểm chứng:**
+  - `cd apps/web && npm run build` (`tsc && vite build`): **0 lỗi** (`built in 2.75s`).
+  - `cd apps/web && npx vitest run`: **2/2 file, 10/10 tests PASS** (`studentEstimatedScore.test.ts` 5/5 + `AiResultPanel.test.tsx` 5/5).
+  - `cd apps/web && node --test scripts/faculty-analytics.test.cjs`: **6/6 PASS**.
+
+## 2026-12-30 — Khôi phục Model 1 về bản ổn định XLM-RoBERTa Base INT8 (`v4.0.0`)
+
+- **Phạm vi:** `git checkout HEAD -- apps/ai-service/model/rubric_xlmr_quantized/` để giữ bản chính thức `xlm-roberta-base` INT8 `v4.0.0` (`Acc 91,67%`, `Macro-F1 92,24%`, `accuracy_orig52 92,31%`, `T = 1.1065`) thay cho bản thử nghiệm `HMA-XLM-R v5.0.0` (`89,58%`).
+- **Kiểm chứng:** Smoke-test `predict_rubric_criterion` đạt 4/4 đúng nhãn (`MUC_12: 95.31%`, `MUC_5: 96.24%`, `MUC_9: 94.20%`, `MUC_15: 87.28%`, `modelVersion: 4.0.0`); đã khởi động lại `apps/ai-service` trên cổng `:8000`.
+
+## 2026-12-30 — Nạp mô hình cải tiến HMA-XLM-R INT8 (v5.0.0) vào `apps/ai-service` & Xuất báo cáo `v67.docx`
+
+- **Phạm vi:** Cập nhật 5 tệp sạch trong [apps/ai-service/model/rubric_xlmr_quantized/](../apps/ai-service/model/rubric_xlmr_quantized/) (`model_quantized.onnx` 267 MB, `rubric_classifier_meta.json`, `config.json`, `tokenizer.json`, `tokenizer_config.json`; loại bỏ `model_fp32.onnx.data` 1.0 GB thừa), lưu notebook huấn luyện [research/unified-training/EduPoint_HMA_XLMR_Kaggle.ipynb](../research/unified-training/EduPoint_HMA_XLMR_Kaggle.ipynb), và xuất báo cáo `BaoCao_PBL6_Final_v67.docx` (tích hợp cả SSE Realtime + cải tiến kiến trúc `HMA-XLM-R` + 5 hình 300 DPI + đồng bộ bảng kiểm thử AI). *(0 dòng code production thay đổi trong `apps/ai-service/src/`, `apps/backend/src/`, `apps/web/src/`.)*
+- **Kết quả thực nghiệm Ablation Study (`xlm-roberta-base` → `HMA-XLM-R Full`):**
+  - Accuracy Test 96: `85.42% → 89.58%` (**+4.16%**)
+  - Macro-F1 Test 96: `84.88% → 89.57%` (**+4.69%**)
+  - Accuracy Tập đối chứng 52 mẫu: `82.69% → 90.38%` (**+7.69%**)
+  - ECE sau Temperature Scaling: `0.0796 → 0.0465` (**-41.6%**, $T = 0.9852$), Latency: `13.68 ms/mẫu`.
+- **Kiểm chứng:** Smoke-test `predict_rubric_criterion` trực tiếp trên 4 mẫu thực tế (`MUC_12`, `MUC_5`, `MUC_9`, `MUC_15`) đạt **4/4 đúng nhãn (`v5.0.0`)**; đã khởi động lại `apps/ai-service` trên cổng `:8000`.
+
+## 2026-12-30 — Bổ sung Realtime SSE (`GET /api/realtime/stream`) cho Thông báo, Hàng đợi Khoa & Bàn giao CTSV
+
+- **Phạm vi:**
+  - Backend: [apps/backend/src/realtime/realtime.service.ts](../apps/backend/src/realtime/realtime.service.ts), [realtime.controller.ts](../apps/backend/src/realtime/realtime.controller.ts), [realtime.module.ts](../apps/backend/src/realtime/realtime.module.ts), [app.module.ts](../apps/backend/src/app.module.ts); tích hợp phát sự kiện tùy chọn (`@Optional()`) tại [assessments.service.ts](../apps/backend/src/assessments/assessments.service.ts), [workflow.service.ts](../apps/backend/src/evaluation-workflow/workflow.service.ts), [profile-data-issues.service.ts](../apps/backend/src/profile-data-issues/profile-data-issues.service.ts), [evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts), [reviews.service.ts](../apps/backend/src/reviews/reviews.service.ts).
+  - Frontend: [apps/web/src/lib/realtime.ts](../apps/web/src/lib/realtime.ts) (dùng `fetch` + `ReadableStream` kèm `Authorization: Bearer`, tự reconnect sau 3s, không lộ JWT trên URL), tích hợp tại [AppLayout.tsx](../apps/web/src/layouts/AppLayout.tsx), [ReviewQueue.tsx](../apps/web/src/pages/officer/ReviewQueue.tsx), [useFacultyEvaluationWorkspace.ts](../apps/web/src/hooks/useFacultyEvaluationWorkspace.ts), [EvaluationBoard.tsx](../apps/web/src/components/EvaluationBoard.tsx). *(Không thay đổi schema DB hay thêm dependency ngoài.)*
+- **Phân quyền & Luồng:** Lọc sự kiện theo `userIds`, `facultyIds` (Khoa A không nhận sự kiện Khoa B), `roles` (`ADMIN`), và `broadcastAll` (công bố toàn trường), kèm heartbeat 25s.
+- **Kiểm chứng:**
+  - Backend `tsc --noEmit`, `nest build`, `node --test test/evidence-processing-worker.test.cjs`: **0 lỗi, 30/30 PASS**.
+  - Frontend `tsc`, `vite build`, `node --test scripts/faculty-analytics.test.cjs`: **PASS**.
+
+## 2026-12-30 — Chụp ảnh mới DB 160 SV (Playwright) & Xuất tài liệu DOCX Kịch bản Demo bảo vệ
+
+- **Phạm vi:** Tạo [docs/KICH_BAN_DEMO_EDUPOINT_160SV.docx](KICH_BAN_DEMO_EDUPOINT_160SV.docx) (phủ 100% nhóm chức năng của 3 vai trò `STUDENT`, `STAFF`, `ADMIN`, gồm bổ sung Quản lý Cơ cấu Khoa/Lớp & 160 SV `/admin/users`, Hoạt động cấp Khoa/Trường, Giải quyết phúc khảo, và Báo sai hồ sơ). *(0 thay đổi code production `apps/backend/src/`, `apps/web/src/`, `schema.prisma`; không cần sửa spec/API/BUSINESS_RULES.)*
+- **Thực hiện & Kiểm chứng:**
+  - Chạy Playwright (Chrome) chụp mới 23 màn hình trực tiếp trên DB **160 SV · 4 Khoa × 4 Khóa · 3 Kỳ `2025_1 → 2025_2 → 2026_1`** (không nộp phiếu `SV01` để giữ nguyên `DRAFT` sạch & `0 Evidence`).
+  - Nhúng tổng cộng **26 hình ảnh** (`word/media/*`: 22 ảnh chụp mới DB 160 SV + 3 ảnh AI thật/Duyệt nhanh sắc nét từ `docs/report-screenshots/` do `:8000` đang tắt + 1 sơ đồ kiến trúc `Hinh_2.31_kien_truc_trien_khai.png`), dung lượng **10.41 MB**.
+  - Kiểm tra `zipfile` (`ZIP_MEDIA_COUNT: 26`) và `git status --short` xác nhận sạch production code.
+
+## 2026-12-30 — Tinh gọn & chuẩn hóa dữ liệu Demo chuẩn (160 SV · 4 Khoa × 4 Khóa · 3 Kỳ liền mạch) trên PostgreSQL local
+
+- **Phạm vi:** [apps/backend/prisma/scripts/seed-demo-160.ts](../apps/backend/prisma/scripts/seed-demo-160.ts), [apps/backend/prisma/scripts/demo-stage.ts](../apps/backend/prisma/scripts/demo-stage.ts), [apps/backend/package.json](../apps/backend/package.json) (thêm script `seed:demo-160`), cùng bản sao lưu DB 403 SV tại `apps/backend/prisma/backups/edupoint_db_403sv_backup.dump` (gitignored). *(Không sửa code production `apps/backend/src/`, `apps/web/src/`, `schema.prisma`; không cần sửa spec/API/BUSINESS_RULES vì chỉ chuẩn hóa dataset seed demo.)*
+- **Dữ liệu đã chuẩn hóa trên `edupoint_db` (`127.0.0.1:5432`) & `apps/backend/uploads/evidence/`:**
+  - **Sao lưu an toàn:** Dump DB 403 SV qua `docker exec edupoint-postgres pg_dump -U postgres -Fc edupoint_db` (1.5 MB).
+  - **Tổ chức & Tài khoản (`166 Users`):** 4 Khoa (`CNTT`, `DIEN`, `CK`, `KT`) × 4 Khóa (`K22–K25`) × 1 Lớp × 10 SV = 16 Lớp & 160 SV, 4 `STAFF`, 2 `ADMIN` (`admin@dut.udn.vn`, `admin2@dut.udn.vn`); xóa sạch 6 Khoa thừa, lớp `21TCLC_DT1`/`21TCLC_DT2`, SV dư và tài khoản thừa.
+  - **3 Học kỳ liền mạch (mỗi đợt 1 tháng):** `2025_1` (`CLOSED`, `01/01–31/01/2026`), `2025_2` (`CLOSED`, `01/06–30/06/2026`, gồm case `SV10` `Appeal ACCEPTED` + `Rev 1 → Rev 2`), `2026_1` (`ACTIVE`, `2026-12-15 → 2027-01-15`); xóa các kỳ `2023_2`, `2024_1`, `TEST_MOCK_FLOW`.
+  - **Dữ liệu nghiệp vụ & Sân khấu `2026_1`:** 34 `Activity`, 421 `ActivityParticipant (CONFIRMED)`, 16 `ImportBatch (ACTIVE)` (Học vụ `TC1/TC3/TC7`, CLB `TC4`, Ban cán sự `TC14`), đường cong phân phối 3 Khoa nền (`DIEN`, `CK`, `KT`), sân khấu `CNTT` (`22T_DT1` `SENT`, `24T_DT1` 8 `FINALIZED` + 1 chưa nộp + 1 `isActive=false`, `25T_DT1` `FINALIZED` + gia hạn lớp, `23T_DT1` với `SV01` `DRAFT` & `0 Evidence` để test AI thật, `SV02` duyệt nhanh, `SV03–SV06` phủ đủ 5 badge `/officer/queue`, `SV07–SV09`), 3 `AssessmentDeadlineExtension`, 2 `ProfileDataIssue` (`1 OPEN`, `1 RESOLVED`), 2 `AiProcessingJob FAILED`, `0` ảnh vỡ.
+- **Kiểm chứng:**
+  - `ls -lh apps/backend/prisma/backups/edupoint_db_403sv_backup.dump`: **1.5M** (`> 0 bytes`).
+  - `cd apps/backend && npm run seed:demo-160 && npm run seed:demo-160`: **PASS** (idempotent, không lỗi trùng, lần 2 giữ nguyên tài khoản & mật khẩu).
+  - Truy vấn kiểm chứng Prisma trực tiếp trên `edupoint_db`: xác nhận đủ **4 Khoa · 16 Lớp · 160 SV · 4 STAFF · 2 ADMIN · 3 Kỳ · 0 ảnh vỡ**, `pub25_1=160`, `pub25_2=161` (`SV10` có Rev 1 & Rev 2), `SV01` `DRAFT` & `0 Evidence`, `/officer/queue` đủ 5 badge (`GREEN`, `YELLOW_STRONG`, `RED`, `DUPLICATE`, `MISMATCH`).
+  - `cd apps/backend && npx tsc --noEmit && npm run build`: **0 lỗi**. `git status --short`: **0 thay đổi trong `apps/backend/src/`, `apps/web/src/`, `schema.prisma`**.
+
 ## 2026-12-27 — Bước 3: Nạp & Smoke-Test thành công bộ 4 Model AI Production mới (Model 2 v2, NER ONNX INT8, VietOCR Fine-tuned, Orientation 360°)
 
 - **Phạm vi:** [.gitattributes](../.gitattributes) (bổ sung Git LFS cho `*.pt`, `*.pth` cùng `*.onnx`), [apps/ai-service/model/](../apps/ai-service/model/) (`event_scene_classifier.{pt,meta.json}`, `ner_certificate_quantized/*`, `vietocr_vgg_seq2seq.{pth,yml}`, `orientation_360_best.{pt,meta.json}`). *(Chỉ copy file inference production, không copy file rác huấn luyện; không thay đổi code BE/FE/AI hay `schema.prisma`.)*

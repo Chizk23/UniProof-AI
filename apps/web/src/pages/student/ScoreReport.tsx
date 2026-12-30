@@ -13,6 +13,7 @@ import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidence
 import { ImageRotateModal } from '../../components/student/ImageRotateModal';
 import { EVIDENCE_TYPE_OPTIONS, normalizeEvidenceTypeForSelect } from '../../lib/evidenceTypes';
 import { normalizeAngle, rotateImageDataUrl } from '../../lib/imageRotate';
+import { computeStudentEstimatedScores } from '../../lib/studentEstimatedScore';
 import { toast } from '../../components/ui/Toast';
 
 export { getCriterionEvidencePolicy, type EvidenceRequirementPolicy };
@@ -253,6 +254,51 @@ export const ScoreReport: React.FC = () => {
     round2(Math.min(category.maxScore, category.criteria.reduce((subtotal, criterion) => subtotal + (scoreValue(criterion) ?? 0), 0)));
   const selfTotal = round2(Math.min(100, categories.reduce((total, category) => total + categorySelfScore(category), 0)));
   const selfEnteredCount = categories.flatMap((category) => category.criteria).filter((criterion) => scoreValue(criterion) !== null).length;
+
+  const estimateSummary = useMemo(
+    () =>
+      computeStudentEstimatedScores({
+        categories,
+        evidences,
+        term: selectedTerm,
+      }),
+    [categories, evidences, selectedTerm],
+  );
+
+  const applyEstimatedScore = (criterionId: string, estimated: number) => {
+    if (!canWrite) return;
+    dirtyScores.current = true;
+    setDraftScores((current) => ({ ...current, [criterionId]: String(estimated) }));
+  };
+
+  const applicableEstimatedCriteria = useMemo(() => {
+    if (!canWrite) return [] as Array<{ id: string; score: number }>;
+    const list: Array<{ id: string; score: number }> = [];
+    for (const cat of categories) {
+      for (const criterion of cat.criteria) {
+        const est = estimateSummary.byCriterionId[criterion.id];
+        if (!est || est.estimatedScore == null || est.estimatedScore <= 0) continue;
+        const currentVal = scoreValue(criterion);
+        if (currentVal === null || currentVal < est.estimatedScore) {
+          list.push({ id: criterion.id, score: est.estimatedScore });
+        }
+      }
+    }
+    return list;
+  }, [canWrite, categories, estimateSummary, draftScores]);
+
+  const applyAllEstimatedScores = () => {
+    if (!canWrite || applicableEstimatedCriteria.length === 0) return;
+    dirtyScores.current = true;
+    setDraftScores((current) => {
+      const next = { ...current };
+      for (const item of applicableEstimatedCriteria) {
+        next[item.id] = String(item.score);
+      }
+      return next;
+    });
+    toast.success(`Đã điền điểm dự kiến cho ${applicableEstimatedCriteria.length} tiêu chí vào cột Tự đánh giá.`);
+  };
 
   // BL-013: Ghép minh chứng theo liên kết trực tiếp, ưu tiên hơn review cũ và không ghép bằng criterion.code giữa các rubric
   const evidenceFor = (criterion: Criterion) => evidences.filter((evidence) => {
@@ -668,7 +714,7 @@ export const ScoreReport: React.FC = () => {
               <colgroup><col className="w-[5%]" /><col className="w-[33%]" /><col className="w-[7%]" /><col className="w-[11%]" /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[13%]" /></colgroup>
               <thead className="bg-slate-50 font-bold text-slate-600 text-[11px] uppercase tracking-wider">
                 <tr><th rowSpan={2} className="border-b border-r border-slate-200 px-2 py-3 text-center">STT</th><th rowSpan={2} className="border-b border-r border-slate-200 px-3 py-3">Nội dung tiêu chí</th><th rowSpan={2} className="border-b border-r border-slate-200 px-2 py-3 text-center">Tối đa</th><th rowSpan={2} className="border-b border-r border-slate-200 px-2 py-3 text-center">SV tự chấm</th><th rowSpan={2} className="border-b border-r border-slate-200 px-3 py-3">Minh chứng & Căn cứ</th><th className="border-b border-r border-slate-200 px-2 py-2 text-center">Điểm gợi ý</th><th className="border-b border-slate-200 px-2 py-2 text-center">Khoa chốt</th></tr>
-                <tr><th className="border-b border-r border-slate-200 px-2 py-1.5 text-center text-[10px] font-medium normal-case text-slate-500">Học vụ / Căn cứ / AI</th><th className="border-b border-slate-200 px-2 py-1.5 text-center text-[10px] font-medium normal-case text-slate-500">Kết luận chính thức</th></tr>
+                <tr><th className="border-b border-r border-slate-200 px-2 py-1.5 text-center text-[10px] font-medium normal-case text-slate-500" title="Điểm gợi ý gồm phần đã xác thực từ Trường/Khoa và phần tạm tính từ minh chứng nháp trước khi nộp">Xác thực từ Trường/Khoa · Tạm tính từ minh chứng nháp</th><th className="border-b border-slate-200 px-2 py-1.5 text-center text-[10px] font-medium normal-case text-slate-500">Kết luận chính thức</th></tr>
               </thead>
               <tbody>
                 {filteredCategories.map((category, index) => <React.Fragment key={category.key}>
@@ -740,75 +786,135 @@ export const ScoreReport: React.FC = () => {
                         )}
                       </td>
                       <td className="border-r border-slate-100 px-2 py-3 text-[11px] leading-4">
-                        {assessment?.suggestedScore != null ? (
-                          <div>
-                            <strong className="text-blue-800 font-bold text-xs">{assessment.suggestedScore} / {criterion.maxScore} đ</strong>
-                            <span className="block text-[10px] text-slate-500 mt-0.5">Theo căn cứ đã xác minh</span>
-                          </div>
-                        ) : criterionEvidences.length ? (
-                          <div className="space-y-1.5">
-                            {criterionEvidences.map((evidence, evIdx) => {
-                              const suggestion = evidence.aiSuggestions?.find((item) => item.criterionId === criterion.id || item.criterion?.id === criterion.id) || evidence.aiSuggestions?.[0];
-                              const storedOcr = (evidence as any).ocrResults?.[0];
-                              const job = evidence.aiProcessingJobs?.[0];
-                              const testResult = aiTestResults[evidence.id];
-                              const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === criterion.id);
-                              const hasAiData = Boolean(testResult || suggestion || storedOcr);
-                              const confPct = testSuggestion?.confidenceScore != null
-                                ? Math.round(testSuggestion.confidenceScore * 100)
-                                : suggestion?.confidenceScore != null
-                                ? Math.round(suggestion.confidenceScore * 100)
-                                : testResult?.analysis.aiConfidenceScore != null
-                                ? Math.round(testResult.analysis.aiConfidenceScore)
-                                : null;
-                              const scoreVal = testSuggestion?.suggestedScore ?? suggestion?.suggestedScore ?? null;
-                              const isBusy = aiTestingEvidenceId === evidence.id || job?.status === 'PROCESSING' || job?.status === 'QUEUED' || evidence.status === 'PROCESSING';
-
-                              return (
-                                <div key={evidence.id} className="rounded-md border border-slate-100 bg-slate-50/70 px-2 py-1.5">
+                        {(() => {
+                          const est = estimateSummary.byCriterionId[criterion.id];
+                          const showDraftEstimate = Boolean(
+                            canWrite && est && est.validDraftCount > 0 && est.deltaFromConfirmed > 0 && est.estimatedScore != null,
+                          );
+                          const showProcessing = Boolean(canWrite && est && est.aiProcessingCount > 0);
+                          const showOutOfTerm = Boolean(canWrite && est && est.outOfTermCount > 0);
+                          const showAiRejected = Boolean(canWrite && est && est.aiRejectedCount > 0);
+                          const hasPositiveScore = Boolean((assessment?.suggestedScore ?? 0) > 0 || showDraftEstimate);
+                          return (
+                            <div className="space-y-1.5">
+                              {assessment?.suggestedScore != null && (
+                                <div>
+                                  <strong className="text-blue-800 font-bold text-xs">{assessment.suggestedScore} / {criterion.maxScore} đ</strong>
+                                  <span className="block text-[10px] text-slate-500 mt-0.5">Căn cứ đã xác minh</span>
+                                </div>
+                              )}
+                              {showDraftEstimate && est && est.estimatedScore != null && (
+                                <div className="rounded-md border border-blue-200 bg-blue-50/80 px-2 py-1.5 space-y-1">
                                   <div className="flex items-center justify-between gap-1">
-                                    <span className="font-semibold text-slate-700 truncate">
-                                      {criterionEvidences.length > 1 ? `#${evIdx + 1} · ` : ''}
-                                      {scoreVal != null
-                                        ? `Gợi ý ${scoreVal}đ`
-                                        : confPct != null
-                                        ? `Tin cậy ${confPct}%`
-                                        : isBusy
-                                        ? 'Đang phân tích…'
-                                        : 'Chưa phân tích'}
+                                    <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800">
+                                      Dự kiến: {est.estimatedScore} / {criterion.maxScore} đ
                                     </span>
                                   </div>
-                                  <div className="mt-1">
-                                    {hasAiData ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => setExpandedAiEvidenceId(evidence.id)}
-                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline"
-                                      >
-                                        <Eye className="h-3 w-3" />
-                                        Chi tiết AI
-                                      </button>
-                                    ) : evidence.status === 'DRAFT' && Boolean(evidence.files?.length) ? (
-                                      <button
-                                        type="button"
-                                        disabled={!canWrite || aiTestingEvidenceId !== null}
-                                        onClick={() => {
-                                          void testEvidenceAi(evidence).then((ok) => { if (ok) setExpandedAiEvidenceId(evidence.id); });
-                                        }}
-                                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline disabled:opacity-50"
-                                      >
-                                        <Sparkles className="h-3 w-3" />
-                                        {aiTestingEvidenceId === evidence.id ? 'Đang phân tích…' : 'Phân tích'}
-                                      </button>
-                                    ) : null}
-                                  </div>
+                                  <span className="block text-[10px] leading-3.5 text-blue-900">
+                                    +{est.deltaFromConfirmed} đ từ {est.validDraftCount} MC nháp (chờ Khoa duyệt)
+                                  </span>
+                                  {est.warning && (
+                                    <span className="block text-[9px] leading-3 text-amber-800">
+                                      {est.warning}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => applyEstimatedScore(criterion.id, est.estimatedScore!)}
+                                    className="inline-flex items-center rounded border border-blue-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1D6FC2] hover:bg-blue-100 transition"
+                                  >
+                                    Áp dụng
+                                  </button>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">Chưa có căn cứ</span>
-                        )}
+                              )}
+                              {showProcessing && est && (
+                                <div className="rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-700">
+                                  Đang chạy AI ({est.aiProcessingCount})…
+                                </div>
+                              )}
+                              {showOutOfTerm && est && (
+                                <div className="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-medium text-rose-700">
+                                  {hasPositiveScore
+                                    ? `${est.outOfTermCount} MC không tính (Sai học kỳ)`
+                                    : `0 đ · ${est.outOfTermCount} MC sai học kỳ`}
+                                </div>
+                              )}
+                              {showAiRejected && est && (
+                                <div className="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-medium text-rose-700" title={est.aiRejectedReason}>
+                                  {hasPositiveScore
+                                    ? `${est.aiRejectedCount} MC không tính (${est.aiRejectedReason || 'AI mức ĐỎ'})`
+                                    : `0 đ · ${est.aiRejectedReason || 'AI cảnh báo mức ĐỎ'}`}
+                                </div>
+                              )}
+                              {assessment?.suggestedScore == null && !showDraftEstimate && !showProcessing && !showOutOfTerm && !showAiRejected && (
+                                criterionEvidences.length ? (
+                                  <div className="space-y-1.5">
+                                    {criterionEvidences.map((evidence, evIdx) => {
+                                      const suggestion = evidence.aiSuggestions?.find((item) => item.criterionId === criterion.id || item.criterion?.id === criterion.id) || evidence.aiSuggestions?.[0];
+                                      const storedOcr = (evidence as any).ocrResults?.[0];
+                                      const job = evidence.aiProcessingJobs?.[0];
+                                      const testResult = aiTestResults[evidence.id];
+                                      const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === criterion.id);
+                                      const hasAiData = Boolean(testResult || suggestion || storedOcr);
+                                      const confPct = testSuggestion?.confidenceScore != null
+                                        ? Math.round(testSuggestion.confidenceScore * 100)
+                                        : suggestion?.confidenceScore != null
+                                        ? Math.round(suggestion.confidenceScore * 100)
+                                        : testResult?.analysis.aiConfidenceScore != null
+                                        ? Math.round(testResult.analysis.aiConfidenceScore)
+                                        : null;
+                                      const scoreVal = testSuggestion?.suggestedScore ?? suggestion?.suggestedScore ?? null;
+                                      const isBusy = aiTestingEvidenceId === evidence.id || job?.status === 'PROCESSING' || job?.status === 'QUEUED' || evidence.status === 'PROCESSING';
+
+                                      return (
+                                        <div key={evidence.id} className="rounded-md border border-slate-100 bg-slate-50/70 px-2 py-1.5">
+                                          <div className="flex items-center justify-between gap-1">
+                                            <span className="font-semibold text-slate-700 truncate">
+                                              {criterionEvidences.length > 1 ? `#${evIdx + 1} · ` : ''}
+                                              {scoreVal != null
+                                                ? `Gợi ý ${scoreVal}đ`
+                                                : confPct != null
+                                                ? `Tin cậy ${confPct}%`
+                                                : isBusy
+                                                ? 'Đang phân tích…'
+                                                : 'Chưa phân tích'}
+                                            </span>
+                                          </div>
+                                          <div className="mt-1">
+                                            {hasAiData ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => setExpandedAiEvidenceId(evidence.id)}
+                                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline"
+                                              >
+                                                <Eye className="h-3 w-3" />
+                                                Chi tiết AI
+                                              </button>
+                                            ) : evidence.status === 'DRAFT' && Boolean(evidence.files?.length) ? (
+                                              <button
+                                                type="button"
+                                                disabled={!canWrite || aiTestingEvidenceId !== null}
+                                                onClick={() => {
+                                                  void testEvidenceAi(evidence).then((ok) => { if (ok) setExpandedAiEvidenceId(evidence.id); });
+                                                }}
+                                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline disabled:opacity-50"
+                                              >
+                                                <Sparkles className="h-3 w-3" />
+                                                {aiTestingEvidenceId === evidence.id ? 'Đang phân tích…' : 'Phân tích'}
+                                              </button>
+                                            ) : null}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400">Chưa có căn cứ</span>
+                                )
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="border border-slate-300 px-1.5 py-2 text-[10px] leading-4">
                         {assessment?.officialScore != null ? (
@@ -1498,36 +1604,63 @@ export const ScoreReport: React.FC = () => {
 
       {/* Sticky Summary Bar */}
       {!loading && rubric?.rubricVersion && (
-        <div className="sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white/95 backdrop-blur-md px-4 py-3 shadow-lg print:hidden">
-          <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
-            <div>
-              <span className="text-slate-500">Tổng điểm tự chấm: </span>
-              <strong className="text-base font-extrabold text-[#1D6FC2]">{selfTotal} / 100</strong>
+        <div className="sticky bottom-3 z-30 flex flex-col gap-2 rounded-xl border border-blue-200 bg-white/95 backdrop-blur-md px-4 py-3 shadow-lg print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+              <div>
+                <span className="text-slate-500">Tổng điểm tự chấm: </span>
+                <strong className="text-base font-extrabold text-[#1D6FC2]">{selfTotal} / 100</strong>
+              </div>
+              <span className="text-slate-300">|</span>
+              <span className="text-slate-600">
+                Đã nhập <strong>{selfEnteredCount}/{categories.reduce((sum, c) => sum + c.criteria.length, 0)}</strong> mục
+                {autosaving ? ' · Đang tự lưu…' : dirtyScores.current ? ' · Chưa lưu' : ''}
+              </span>
             </div>
-            <span className="text-slate-300">|</span>
-            <span className="text-slate-600">
-              Đã nhập <strong>{selfEnteredCount}/{categories.reduce((sum, c) => sum + c.criteria.length, 0)}</strong> mục
-              {autosaving ? ' · Đang tự lưu…' : dirtyScores.current ? ' · Chưa lưu' : ''}
-            </span>
+            {canWrite && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingAll || submittingAll}
+                  onClick={() => void saveAllScores()}
+                  className="rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
+                >
+                  {savingAll ? 'Đang lưu…' : 'Lưu nháp'}
+                </button>
+                <button
+                  type="button"
+                  disabled={savingAll || submittingAll}
+                  onClick={() => void submitAll()}
+                  className="rounded-lg bg-[#1D6FC2] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50"
+                >
+                  {submittingAll ? 'Đang nộp…' : access.isReturned ? 'Nộp lại phiếu' : 'Kiểm tra & Nộp phiếu'}
+                </button>
+              </div>
+            )}
           </div>
-          {canWrite && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={savingAll || submittingAll}
-                onClick={() => void saveAllScores()}
-                className="rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
-              >
-                {savingAll ? 'Đang lưu…' : 'Lưu nháp'}
-              </button>
-              <button
-                type="button"
-                disabled={savingAll || submittingAll}
-                onClick={() => void submitAll()}
-                className="rounded-lg bg-[#1D6FC2] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#175A9E] disabled:opacity-50"
-              >
-                {submittingAll ? 'Đang nộp…' : access.isReturned ? 'Nộp lại phiếu' : 'Kiểm tra & Nộp phiếu'}
-              </button>
+          {canWrite && (estimateSummary.totalDraftEvidenceCount > 0 || estimateSummary.totalOutOfTermCount > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-blue-100 pt-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-blue-900">
+                <span>
+                  Điểm dự kiến (nếu minh chứng được duyệt):{' '}
+                  <strong className="text-blue-800">{estimateSummary.estimatedTotal} / 100</strong>
+                </span>
+                {estimateSummary.totalOutOfTermCount > 0 && (
+                  <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                    {estimateSummary.totalOutOfTermCount} minh chứng sai học kỳ (0 đ)
+                  </span>
+                )}
+              </div>
+              {applicableEstimatedCriteria.length > 0 && (
+                <button
+                  type="button"
+                  onClick={applyAllEstimatedScores}
+                  className="inline-flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#1D6FC2] hover:bg-blue-100 transition"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Áp dụng tất cả đề xuất ({applicableEstimatedCriteria.length})
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1540,6 +1673,25 @@ export const ScoreReport: React.FC = () => {
         termId={effectiveTermId}
         user={{ fullName: user?.fullName || '', studentCode: user?.studentCode }}
         criteria={categories.flatMap((c) => c.criteria)}
+        categories={categories}
+        existingEvidences={evidences}
+        term={selectedTerm}
+        onApplyEstimatedScores={(scoresMap) => {
+          if (!canWrite) return;
+          const entries = Object.entries(scoresMap);
+          if (!entries.length) return;
+          dirtyScores.current = true;
+          setDraftScores((current) => {
+            const next = { ...current };
+            for (const [criterionId, score] of entries) {
+              const cur = Number(next[criterionId]);
+              if (!next[criterionId]?.trim() || !Number.isFinite(cur) || cur < score) {
+                next[criterionId] = String(score);
+              }
+            }
+            return next;
+          });
+        }}
         onSaved={() => load(true)}
       />
     </div>

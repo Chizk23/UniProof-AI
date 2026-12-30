@@ -1,9 +1,9 @@
-import React, { useCallback, useState, useEffect, useRef } from 'react';
+import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
-import { Evidence, Criterion } from '../../types';
+import { Evidence, Criterion, RubricCategory } from '../../types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { TableSkeleton } from '../../components/ui/Skeleton';
 import { toast } from '../../components/ui/Toast';
@@ -11,6 +11,7 @@ import { BatchEvidenceUploadModal } from '../../components/student/BatchEvidence
 import { useStudentAssessmentAccess } from '../../hooks/useStudentAssessmentAccess';
 import { formatEvidenceTypeLabel } from '../../lib/evidenceTypes';
 import { isEvidenceOutOfTerm } from '../../lib/criterionAiScoring';
+import { computeStudentEstimatedScores, isParticipationDateOutOfTerm } from '../../lib/studentEstimatedScore';
 import { ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react';
 
 export const EvidenceList: React.FC = () => {
@@ -34,6 +35,7 @@ export const EvidenceList: React.FC = () => {
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [categories, setCategories] = useState<RubricCategory[]>([]);
   const [criteria, setCriteria] = useState<Criterion[]>([]);
   const requestGen = useRef(0);
 
@@ -67,9 +69,26 @@ export const EvidenceList: React.FC = () => {
   useEffect(() => {
     if (!effectiveTermId) return;
     apiClient.getRubric(effectiveTermId)
-      .then((res) => setCriteria(res.categories?.flatMap((c) => c.criteria) || []))
-      .catch(() => setCriteria([]));
+      .then((res) => {
+        const cats = res.categories || [];
+        setCategories(cats);
+        setCriteria(cats.flatMap((c) => c.criteria));
+      })
+      .catch(() => {
+        setCategories([]);
+        setCriteria([]);
+      });
   }, [effectiveTermId]);
+
+  const estimateSummary = useMemo(
+    () =>
+      computeStudentEstimatedScores({
+        categories,
+        evidences,
+        term: selectedTerm,
+      }),
+    [categories, evidences, selectedTerm],
+  );
 
   const fetchEvidences = async () => {
     const currentGen = ++requestGen.current;
@@ -210,6 +229,9 @@ export const EvidenceList: React.FC = () => {
         termId={effectiveTermId}
         user={{ fullName: user?.fullName || '', studentCode: user?.studentCode }}
         criteria={criteria}
+        categories={categories}
+        existingEvidences={evidences}
+        term={selectedTerm}
         onSaved={() => fetchEvidences()}
       />
 
@@ -322,8 +344,14 @@ export const EvidenceList: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {evidences.map((item) => {
                   const officialScore = item.reviews?.[0]?.finalScore;
-                  const outOfTerm = isEvidenceOutOfTerm(item, selectedTerm);
+                  const verdict = estimateSummary.byEvidenceId[item.id];
+                  const outOfTerm =
+                    verdict?.status === 'AI_OUT_OF_TERM' ||
+                    isEvidenceOutOfTerm(item, selectedTerm) ||
+                    isParticipationDateOutOfTerm(item.participationDate, selectedTerm);
                   const aiScore = outOfTerm ? 0 : item.aiSuggestions?.[0]?.suggestedScore;
+                  const critId = item.criterionAssessment?.criterion?.id || item.criterionAssessment?.criterionId || item.criterionId || item.criterion?.id;
+                  const draftEstimate = critId ? estimateSummary.byCriterionId[critId] : undefined;
 
                   return (
                     <tr key={item.id} className="hover:bg-blue-50/30 transition-colors duration-150">
@@ -354,11 +382,27 @@ export const EvidenceList: React.FC = () => {
                           <span className="font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 whitespace-nowrap inline-block">
                             {officialScore} điểm (Chính thức)
                           </span>
+                        ) : verdict?.status === 'AI_PROCESSING' ? (
+                          <span className="font-semibold text-violet-700 bg-violet-50 px-2.5 py-1 rounded-lg border border-violet-200 whitespace-nowrap inline-block">
+                            Đang chạy AI…
+                          </span>
                         ) : outOfTerm ? (
-                          <span className="font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block">
+                          <span className="font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block" title={verdict?.reason}>
                             0 đ (Sai học kỳ)
                           </span>
-                        ) : aiScore != null ? (
+                        ) : verdict?.status === 'AI_REJECTED' ? (
+                          <span className="font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block" title={verdict?.reason}>
+                            0 đ (AI cảnh báo ĐỎ)
+                          </span>
+                        ) : verdict?.status === 'DUPLICATE_ACTIVITY' ? (
+                          <span className="font-medium text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap inline-block" title={verdict?.reason}>
+                            Trùng HĐ đã xác nhận
+                          </span>
+                        ) : verdict?.status === 'AI_PASSED' && draftEstimate?.estimatedScore != null && draftEstimate.estimatedScore > 0 ? (
+                          <span className="font-semibold text-[#1d6fc2] bg-blue-50/70 px-2.5 py-1 rounded-lg border border-dashed border-blue-200 whitespace-nowrap inline-block" title="Đồng bộ theo công thức ĐHBK & kết quả AI — chờ Khoa duyệt">
+                            Dự kiến {draftEstimate.estimatedScore}/{draftEstimate.maxScore} đ (Mục {draftEstimate.criterionCode}{verdict.confidencePct != null ? ` · AI ${verdict.confidencePct}%` : ''})
+                          </span>
+                        ) : aiScore != null && aiScore > 0 ? (
                           <span className="font-semibold text-blue-600 bg-blue-50/70 px-2.5 py-1 rounded-lg border border-dashed border-blue-200 whitespace-nowrap inline-block">
                             +{aiScore} đ (Đề xuất)
                           </span>

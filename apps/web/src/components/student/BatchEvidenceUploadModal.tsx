@@ -21,7 +21,12 @@ import { apiClient } from '../../lib/apiClient';
 import { getCriterionEvidencePolicy } from '../../lib/criterionEvidencePolicy';
 import { EVIDENCE_TYPE_OPTIONS, detectEvidenceTypeFromInspection } from '../../lib/evidenceTypes';
 import { normalizeAngle, rotateImageDataUrl } from '../../lib/imageRotate';
-import { Criterion, EvidenceInspectionResult } from '../../types';
+import {
+  computeStudentEstimatedScores,
+  isParticipationDateOutOfTerm,
+  type TermDateWindow,
+} from '../../lib/studentEstimatedScore';
+import { Criterion, Evidence, EvidenceInspectionResult, RubricCategory } from '../../types';
 import { toast } from '../ui/Toast';
 import { ImageRotateModal } from './ImageRotateModal';
 
@@ -31,6 +36,10 @@ interface BatchEvidenceUploadModalProps {
   termId: string;
   user: { fullName: string; studentCode?: string };
   criteria: Criterion[];
+  categories?: RubricCategory[];
+  existingEvidences?: Evidence[];
+  term?: TermDateWindow | null;
+  onApplyEstimatedScores?: (scoresByCriterionId: Record<string, number>) => void;
   onSaved: () => Promise<void> | void;
 }
 
@@ -92,11 +101,16 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   termId,
   user,
   criteria,
+  categories,
+  existingEvidences = [],
+  term = null,
+  onApplyEstimatedScores,
   onSaved,
 }) => {
   const [items, setItems] = useState<BatchItem[]>([]);
   const [analyzingAll, setAnalyzingAll] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
+  const [autoFillEstimatedScores, setAutoFillEstimatedScores] = useState(false);
   const [analyzeProgress, setAnalyzeProgress] = useState({ current: 0, total: 0 });
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string; title: string } | null>(null);
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
@@ -119,6 +133,42 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
   const rotateItem = useMemo(
     () => (rotateItemId ? items.find((it) => it.localId === rotateItemId) || null : null),
     [rotateItemId, items],
+  );
+
+  const effectiveCategories = useMemo<RubricCategory[]>(() => {
+    if (categories?.length) return categories;
+    return [{ key: 'ALL', name: 'Tất cả tiêu chí', maxScore: 100, position: 1, criteria }];
+  }, [categories, criteria]);
+
+  const baseEstimate = useMemo(
+    () =>
+      computeStudentEstimatedScores({
+        categories: effectiveCategories,
+        evidences: existingEvidences,
+        term,
+      }),
+    [effectiveCategories, existingEvidences, term],
+  );
+
+  const batchEstimate = useMemo(
+    () =>
+      computeStudentEstimatedScores({
+        categories: effectiveCategories,
+        evidences: existingEvidences,
+        term,
+        stagedItems: items.map((it) => ({
+          localId: it.localId,
+          criterionId: it.criterionId,
+          activityId: it.activityId,
+          declaredRole: it.declaredRole,
+          participationDate: it.participationDate,
+          hasFile: Boolean(it.fileData),
+          rejected: Boolean(it.isAutoAcademicRejected || it.isJunkRejected),
+          aiTier: it.inspection?.tier ?? null,
+          aiTermMismatch: Boolean((it.inspection?.breakdown as any)?.termDateMismatch),
+        })),
+      }),
+    [effectiveCategories, existingEvidences, term, items],
   );
 
   if (!open) return null;
@@ -391,6 +441,22 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
 
     setSavingAll(false);
     if (savedCount > 0) {
+      if (autoFillEstimatedScores && onApplyEstimatedScores) {
+        const failedIds = new Set(failedItems.map((f) => f.localId));
+        const savedCriterionIds = new Set(
+          items.filter((it) => !failedIds.has(it.localId) && it.criterionId).map((it) => it.criterionId),
+        );
+        const scoresToApply: Record<string, number> = {};
+        for (const criterionId of savedCriterionIds) {
+          const est = batchEstimate.byCriterionId[criterionId];
+          if (est && est.estimatedScore != null && est.estimatedScore > 0) {
+            scoresToApply[criterionId] = est.estimatedScore;
+          }
+        }
+        if (Object.keys(scoresToApply).length > 0) {
+          onApplyEstimatedScores(scoresToApply);
+        }
+      }
       await onSaved();
       toast.success(`Đã lưu ${savedCount} minh chứng nháp vào đúng các tiêu chí trên phiếu.`);
     }
@@ -802,6 +868,39 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
                         )}
                         {(() => {
                           const selectedCrit = selectableCriteria.find((c) => c.id === item.criterionId);
+                          const isOutOfTerm = isParticipationDateOutOfTerm(item.participationDate, term);
+                          const baseCritEst = item.criterionId ? baseEstimate.byCriterionId[item.criterionId] : undefined;
+                          const nextCritEst = item.criterionId ? batchEstimate.byCriterionId[item.criterionId] : undefined;
+                          const addedDelta =
+                            nextCritEst?.estimatedScore != null
+                              ? Math.round(
+                                  (Math.max(0, nextCritEst.estimatedScore - (baseCritEst?.estimatedScore ?? baseCritEst?.confirmedSuggestedScore ?? 0)) +
+                                    Number.EPSILON) *
+                                    100,
+                                ) / 100
+                              : 0;
+                          if (item.isAutoAcademicRejected || item.isJunkRejected || !selectedCrit) return null;
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              {isOutOfTerm ? (
+                                <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">
+                                  0 đ — sai học kỳ
+                                </span>
+                              ) : nextCritEst?.estimatedScore != null ? (
+                                <span className="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-semibold text-blue-800">
+                                  {addedDelta > 0
+                                    ? `Dự kiến: +${addedDelta} đ → ${nextCritEst.estimatedScore}/${selectedCrit.maxScore} đ (Mục ${selectedCrit.code})`
+                                    : `Dự kiến Mục ${selectedCrit.code}: ${nextCritEst.estimatedScore}/${selectedCrit.maxScore} đ`}
+                                </span>
+                              ) : null}
+                              {nextCritEst?.warning && !isOutOfTerm && (
+                                <span className="text-[10px] text-amber-800">{nextCritEst.warning}</span>
+                              )}
+                            </div>
+                          );
+                        })()}
+                        {(() => {
+                          const selectedCrit = selectableCriteria.find((c) => c.id === item.criterionId);
                           if (!selectedCrit?.confirmedActivities?.length) return null;
                           return (
                             <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2 text-[11px] text-amber-900 space-y-1">
@@ -843,9 +942,27 @@ export const BatchEvidenceUploadModal: React.FC<BatchEvidenceUploadModalProps> =
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-5 py-3.5 bg-slate-50/70">
-          <span className="text-xs text-slate-500">
-            Các minh chứng sẽ được lưu thành bản nháp vào đúng từng tiêu chí trên phiếu để bạn kiểm tra lại trước khi nộp.
-          </span>
+          <div className="space-y-1">
+            <span className="block text-xs text-slate-500">
+              Các minh chứng sẽ được lưu thành bản nháp vào đúng từng tiêu chí trên phiếu để bạn kiểm tra lại trước khi nộp.
+            </span>
+            {items.length > 0 && onApplyEstimatedScores && (
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={autoFillEstimatedScores}
+                  onChange={(e) => setAutoFillEstimatedScores(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-[#1D6FC2] focus:ring-[#1D6FC2]"
+                />
+                <span>
+                  Tự điền điểm ước tính vào cột Tự đánh giá
+                  {batchEstimate.estimatedTotal > baseEstimate.estimatedTotal
+                    ? ` (dự kiến ${batchEstimate.estimatedTotal}/100 đ)`
+                    : ''}
+                </span>
+              </label>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
