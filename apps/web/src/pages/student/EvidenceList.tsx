@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
@@ -103,6 +104,15 @@ export const EvidenceList: React.FC = () => {
   useEffect(() => {
     void fetchEvidences();
   }, [user.id, effectiveTermId, filterTab, debouncedSearch, page]);
+
+  const handleRealtimeEvidence = useCallback(() => {
+    void fetchEvidences();
+  }, [user.id, effectiveTermId, filterTab, debouncedSearch, page]);
+
+  useRealtimeEvents(
+    ['EVIDENCE_UPDATED', 'AI_JOB_UPDATED', 'REVIEW_COMPLETED', 'ASSESSMENT_SUBMITTED'],
+    handleRealtimeEvidence,
+  );
 
   const handleWithdraw = async (id: string) => {
     if (actionBusyId) return;

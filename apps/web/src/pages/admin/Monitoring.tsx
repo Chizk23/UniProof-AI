@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuditLogs } from './AuditLogs';
 import { AiJobs } from '../../components/AiJobs';
@@ -23,6 +24,12 @@ export const Monitoring: React.FC = () => {
   useEffect(() => {
     loadHealth();
   }, [activeTab]);
+
+  const handleRealtimeHealth = useCallback(() => {
+    loadHealth();
+  }, [activeTab]);
+
+  useRealtimeEvents(['AI_JOB_UPDATED'], handleRealtimeHealth);
 
   const tabHref = (tab: string) =>
     '/admin/monitoring?' + new URLSearchParams({ ...(params.get('termId') ? { termId: params.get('termId')! } : {}), tab }).toString();

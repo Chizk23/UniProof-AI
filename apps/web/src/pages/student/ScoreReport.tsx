@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useStudentAssessmentAccess } from '../../hooks/useStudentAssessmentAccess';
 import { StudentAssessmentNotice } from '../../components/StudentAssessmentNotice';
@@ -202,6 +203,15 @@ export const ScoreReport: React.FC = () => {
     dirtyScores.current = false;
     void load();
   }, [user?.id, effectiveTermId, termError]);
+
+  const handleRealtimeScore = useCallback(() => {
+    if (!dirtyScores.current) void load(true);
+  }, [user?.id, effectiveTermId, termError]);
+
+  useRealtimeEvents(
+    ['ASSESSMENT_SUBMITTED', 'AI_JOB_UPDATED', 'REVIEW_COMPLETED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED', 'APPEAL_UPDATED'],
+    handleRealtimeScore,
+  );
 
   const categories: CategoryView[] = useMemo(() => (rubric?.categories || []).map((category) => ({
     ...category,

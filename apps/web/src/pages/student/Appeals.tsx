@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
 import { PageHeader } from '../../components/shared/PageHeader';
@@ -75,6 +76,12 @@ export const Appeals: React.FC = () => {
       requestId.current++;
     };
   }, [activeTerm.id, initialId]);
+
+  const handleRealtimeAppeal = useCallback(() => {
+    void load(false);
+  }, [activeTerm.id, initialId]);
+
+  useRealtimeEvents(['APPEAL_UPDATED', 'PUBLICATION_UPDATED', 'HANDOFF_UPDATED'], handleRealtimeAppeal);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();

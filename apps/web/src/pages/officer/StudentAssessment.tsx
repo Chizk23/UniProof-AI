@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../lib/apiClient';
 import { getClassificationBadge } from '../../lib/classification';
@@ -831,6 +832,15 @@ export const StudentAssessment: React.FC = () => {
     setShowSendModal(false); setCtsvFeedback('');
     if (studentId && termId) void load();
   }, [studentId, termId]);
+
+  const handleRealtimeStudentAssessment = useCallback(() => {
+    if (studentId && termId) void load();
+  }, [studentId, termId]);
+
+  useRealtimeEvents(
+    ['ASSESSMENT_SUBMITTED', 'AI_JOB_UPDATED', 'REVIEW_COMPLETED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED', 'APPEAL_UPDATED'],
+    handleRealtimeStudentAssessment,
+  );
 
   useEffect(() => {
     if (!opened) return;

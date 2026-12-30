@@ -16,10 +16,15 @@ export default function TabsLayout() {
   useFocusEffect(
     useCallback(() => {
       if (!user) return;
-      mobileApi
-        .getNotifications()
-        .then((res) => setUnreadCount(res.unreadCount))
-        .catch(() => undefined);
+      const syncNotifs = () => {
+        mobileApi
+          .getNotifications()
+          .then((res) => setUnreadCount(res.unreadCount))
+          .catch(() => undefined);
+      };
+      syncNotifs();
+      const timer = setInterval(syncNotifs, 15_000);
+      return () => clearInterval(timer);
     }, [user]),
   );
 
