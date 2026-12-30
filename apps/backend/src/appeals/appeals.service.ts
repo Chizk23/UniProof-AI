@@ -287,7 +287,7 @@ export class AppealsService {
       throw new BadRequestException('Tệp đính kèm không hợp lệ');
     const attachments = decodeAttachments(dto.attachments);
     const termId = evidence?.termId ?? assessment!.termId;
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const term = await this.workflow.lock(tx, termId);
       if (term.correctionOnly) throw new BadRequestException('Kỳ chỉ mở để hiệu chỉnh kết quả');
       const effective = await this.deadlines.resolve(termId, studentId, DeadlineExtensionType.APPEAL, tx);
@@ -359,11 +359,15 @@ export class AppealsService {
       });
       return result;
     });
+    const facId = (await this.prisma.user.findUnique({ where: { id: studentId }, select: { class: { select: { facultyId: true } } } }))?.class?.facultyId;
+    this.realtime?.emit('APPEAL_UPDATED', { userIds: [studentId], facultyIds: facId ? [facId] : undefined, roles: ['ADMIN'] }, { appealId: created.id });
+    this.realtime?.emit('NOTIFICATION_CREATED', { facultyIds: facId ? [facId] : undefined, roles: ['ADMIN'] }, { appealId: created.id });
+    return created;
   }
 
   async remind(id: string, actor: { id: string; role: Role }) {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException();
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const source = await tx.appeal.findUnique({ where: { id }, select: { termId: true } });
       if (!source?.termId) throw new NotFoundException();
       const termId = source.termId;

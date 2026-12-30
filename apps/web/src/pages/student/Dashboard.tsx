@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
@@ -45,6 +46,16 @@ export const StudentDashboard: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [showScoreModal, setShowScoreModal] = useState(false);
+  const [realtimeTick, setRealtimeTick] = useState(0);
+
+  const bumpRealtime = useCallback(() => {
+    setRealtimeTick((v) => v + 1);
+  }, []);
+
+  useRealtimeEvents(
+    ['ASSESSMENT_SUBMITTED', 'AI_JOB_UPDATED', 'REVIEW_COMPLETED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED', 'APPEAL_UPDATED'],
+    bumpRealtime,
+  );
 
   useEffect(() => {
     if (!user?.id || !activeTerm.id) return;
@@ -81,7 +92,7 @@ export const StudentDashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, activeTerm.id]);
+  }, [user?.id, activeTerm.id, realtimeTick]);
 
   const isSubmissionOpen = access.canEdit;
 

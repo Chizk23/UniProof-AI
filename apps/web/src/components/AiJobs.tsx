@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRealtimeEvents } from '../lib/realtime';
 import { useSearchParams } from 'react-router-dom';
 import { RefreshCw, RotateCcw, Cpu } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -47,6 +48,12 @@ export const AiJobs: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+
+  const bumpRefresh = useCallback(() => {
+    setRefresh((v) => v + 1);
+  }, []);
+
+  useRealtimeEvents(['AI_JOB_UPDATED', 'EVIDENCE_UPDATED', 'REVIEW_COMPLETED'], bumpRefresh);
 
   useEffect(() => {
     let cancelled = false;

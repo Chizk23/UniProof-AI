@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
@@ -58,6 +59,12 @@ function Monitor({ termId, isTermLocked }: { termId: string; isTermLocked: boole
   const [notice, show] = useState('');
   const [page, go] = useState(1);
   const [version, refresh] = useState(0);
+
+  const bumpVersion = useCallback(() => {
+    refresh((v) => v + 1);
+  }, []);
+
+  useRealtimeEvents(['APPEAL_UPDATED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED'], bumpVersion);
 
   useEffect(() => {
     let live = true;

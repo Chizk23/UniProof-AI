@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRealtimeEvents } from '../../lib/realtime';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/apiClient';
@@ -169,6 +170,12 @@ export const AppealsResolution: React.FC = () => {
     if (linkedId && lastLinked.current !== linkedId) void load();
     lastLinked.current = linkedId;
   }, [linkedId]);
+
+  const handleRealtimeAppeal = useCallback(() => {
+    void load();
+  }, [termId, status, page, classId, q, classCode]);
+
+  useRealtimeEvents(['APPEAL_UPDATED', 'HANDOFF_UPDATED', 'PUBLICATION_UPDATED'], handleRealtimeAppeal);
 
   const setFilter = (key: string, value: string) =>
     setParams((current) => {
