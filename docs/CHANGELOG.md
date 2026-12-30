@@ -1,5 +1,15 @@
 # Nhật ký công việc
 
+## 2026-12-30 — Bắt trùng lặp minh chứng ngay từ bản DRAFT & tối ưu bảng Minh chứng vừa khít khung
+
+- **Phạm vi:**
+  - Cập nhật [apps/backend/src/evidence/evidence-processing.worker.ts](../apps/backend/src/evidence/evidence-processing.worker.ts): mở rộng truy vấn hash `EvidenceFile` (`sha256`/`pHash`) bao gồm cả các bản `DRAFT` đã tải lên trước đó (`submittedAt < hiện tại`) của cùng sinh viên trong cùng học kỳ để bắt trùng lặp ngay trước khi nộp phiếu.
+  - Cập nhật [apps/web/src/pages/student/EvidenceList.tsx](../apps/web/src/pages/student/EvidenceList.tsx): bỏ `min-w` cứng quá rộng, cho phép xuống dòng gọn ở cột Loại minh chứng, tách badge Dự kiến thành 2 dòng nhỏ gọn, rút gọn ID hiển thị 8 ký tự (hover xem đủ) và thu gọn nhóm nút `Chi tiết · Rút · Xóa` để bảng vừa khít màn hình laptop không bị tràn cột Thao tác.
+  - *(Không đổi hợp đồng API hay schema DB nên không cần sửa `API_CONTRACT.md` / `BUSINESS_RULES.md`.)*
+- **Kiểm chứng:**
+  - `cd apps/backend && npm run build`: **0 lỗi**.
+  - `cd apps/web && npx tsc --noEmit`: **0 lỗi**.
+
 ## 2026-12-30 — Cập nhật Model 4 xoay 360° v2, ngưỡng nguồn web công khai, bộ từ khóa rubric & gộp ô gợi ý AI
 
 - **Phạm vi:**

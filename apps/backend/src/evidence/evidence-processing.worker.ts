@@ -167,13 +167,22 @@ export class EvidenceProcessingWorker implements OnModuleInit, OnModuleDestroy {
           })));
 
       // SR-12: Query indexed sha256/pHash columns on EvidenceFile instead of loading 1000 full JSON blobs from AiPipelineRun
+      // Bao gồm cả bản DRAFT đã tải lên trước đó của cùng sinh viên trong cùng kỳ để bắt trùng ngay trước khi nộp phiếu.
       const existingFileHashes = this.prisma.evidenceFile?.findMany
         ? await this.prisma.evidenceFile.findMany({
             where: {
               evidenceId: { not: job.evidenceId },
               sha256: { not: null },
               evidence: {
-                status: { notIn: ['DRAFT', 'WITHDRAWN', 'REJECTED'] },
+                OR: [
+                  { status: { notIn: ['DRAFT', 'WITHDRAWN', 'REJECTED'] } },
+                  {
+                    status: 'DRAFT',
+                    studentId: job.evidence.studentId,
+                    termId: job.evidence.termId,
+                    ...(job.evidence.submittedAt ? { submittedAt: { lt: job.evidence.submittedAt } } : {}),
+                  },
+                ],
               },
             },
             select: { sha256: true, pHash: true },

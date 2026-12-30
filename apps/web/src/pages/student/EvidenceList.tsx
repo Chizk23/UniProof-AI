@@ -330,15 +330,15 @@ export const EvidenceList: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto w-full">
-            <table className="w-full text-left text-xs min-w-[820px]">
+            <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/75 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th className="py-3.5 px-4 min-w-[220px]">Tên hoạt động</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[140px]">Loại minh chứng</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[100px]">Ngày nộp</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[140px]">Trạng thái</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap min-w-[140px]">Điểm số</th>
-                  <th className="py-3.5 px-4 text-right whitespace-nowrap min-w-[180px]">Thao tác</th>
+                  <th className="py-3 px-3">Tên hoạt động</th>
+                  <th className="py-3 px-3">Loại minh chứng</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Ngày nộp</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Trạng thái</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Điểm số</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -355,59 +355,67 @@ export const EvidenceList: React.FC = () => {
 
                   return (
                     <tr key={item.id} className="hover:bg-blue-50/30 transition-colors duration-150">
-                      <td className="py-4 px-4">
+                      <td className="py-3 px-3 max-w-[240px]">
                         <Link
                           to={`/student/evidence/${item.id}`}
-                          className="font-bold text-slate-900 hover:text-[#1d6fc2] block transition leading-snug"
+                          className="font-bold text-slate-900 hover:text-[#1d6fc2] block transition leading-snug line-clamp-2"
+                          title={item.declaredActivityName}
                         >
                           {item.declaredActivityName}
                         </Link>
-                        <span className="text-[10px] text-slate-400 font-mono mt-0.5 block">ID: {item.id}</span>
+                        <span className="text-[10px] text-slate-400 font-mono mt-0.5 block" title={item.id}>
+                          ID: {item.id.slice(0, 8)}
+                        </span>
                       </td>
 
-                      <td className="py-4 px-4 text-slate-600 font-medium whitespace-nowrap">
+                      <td className="py-3 px-3 text-slate-600 font-medium max-w-[140px] leading-snug">
                         {formatEvidenceTypeLabel(item.evidenceType)}
                       </td>
 
-                      <td className="py-4 px-4 text-slate-500 whitespace-nowrap">
+                      <td className="py-3 px-3 text-slate-500 whitespace-nowrap">
                         {new Date(item.submittedAt).toLocaleDateString('vi-VN')}
                       </td>
 
-                      <td className="py-4 px-4 whitespace-nowrap">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <StatusBadge status={item.status} />
                       </td>
 
-                      <td className="py-4 px-4 whitespace-nowrap">
+                      <td className="py-3 px-3">
                         {officialScore != null ? (
-                          <span className="font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 whitespace-nowrap inline-block">
-                            {officialScore} điểm (Chính thức)
+                          <span className="font-bold text-blue-700 bg-blue-50 px-2 py-1 rounded-lg border border-blue-200 whitespace-nowrap inline-block text-[11px]">
+                            {officialScore} đ (Chính thức)
                           </span>
                         ) : verdict?.status === 'AI_PROCESSING' ? (
-                          <span className="font-semibold text-violet-700 bg-violet-50 px-2.5 py-1 rounded-lg border border-violet-200 whitespace-nowrap inline-block">
+                          <span className="font-semibold text-violet-700 bg-violet-50 px-2 py-1 rounded-lg border border-violet-200 whitespace-nowrap inline-block text-[11px]">
                             Đang chạy AI…
                           </span>
                         ) : outOfTerm ? (
-                          <span className="font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block" title={verdict?.reason}>
+                          <span className="font-semibold text-rose-700 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block text-[11px]" title={verdict?.reason}>
                             0 đ (Sai học kỳ)
                           </span>
                         ) : verdict?.status === 'AI_REJECTED' ? (
-                          <span className="font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block" title={verdict?.reason}>
+                          <span className="font-semibold text-rose-700 bg-rose-50 px-2 py-1 rounded-lg border border-rose-200 whitespace-nowrap inline-block text-[11px]" title={verdict?.reason}>
                             0 đ (AI cảnh báo ĐỎ)
                           </span>
                         ) : verdict?.status === 'DUPLICATE_ACTIVITY' ? (
-                          <span className="font-medium text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap inline-block" title={verdict?.reason}>
+                          <span className="font-medium text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 whitespace-nowrap inline-block text-[11px]" title={verdict?.reason}>
                             Trùng HĐ đã xác nhận
                           </span>
                         ) : verdict?.status === 'AI_PASSED' && draftEstimate?.estimatedScore != null && draftEstimate.estimatedScore > 0 ? (
-                          <span className="font-semibold text-[#1d6fc2] bg-blue-50/70 px-2.5 py-1 rounded-lg border border-dashed border-blue-200 whitespace-nowrap inline-block" title="Đồng bộ theo công thức ĐHBK & kết quả AI — chờ Khoa duyệt">
-                            Dự kiến {draftEstimate.estimatedScore}/{draftEstimate.maxScore} đ (Mục {draftEstimate.criterionCode}{verdict.confidencePct != null ? ` · AI ${verdict.confidencePct}%` : ''})
-                          </span>
+                          <div className="inline-flex flex-col rounded-lg border border-dashed border-blue-200 bg-blue-50/70 px-2 py-1 leading-tight" title="Đồng bộ theo công thức ĐHBK & kết quả AI — chờ Khoa duyệt">
+                            <span className="font-semibold text-[#1d6fc2] text-[11px] whitespace-nowrap">
+                              Dự kiến {draftEstimate.estimatedScore}/{draftEstimate.maxScore} đ
+                            </span>
+                            <span className="text-[10px] text-slate-500 whitespace-nowrap">
+                              Mục {draftEstimate.criterionCode}{verdict.confidencePct != null ? ` · AI ${verdict.confidencePct}%` : ''}
+                            </span>
+                          </div>
                         ) : aiScore != null && aiScore > 0 ? (
-                          <span className="font-semibold text-blue-600 bg-blue-50/70 px-2.5 py-1 rounded-lg border border-dashed border-blue-200 whitespace-nowrap inline-block">
+                          <span className="font-semibold text-blue-600 bg-blue-50/70 px-2 py-1 rounded-lg border border-dashed border-blue-200 whitespace-nowrap inline-block text-[11px]">
                             +{aiScore} đ (Đề xuất)
                           </span>
                         ) : item.aiSuggestions?.length ? (
-                          <span className="text-[11px] font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 whitespace-nowrap inline-block">
+                          <span className="text-[11px] font-medium text-amber-700 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 whitespace-nowrap inline-block">
                             Chờ cán bộ xét
                           </span>
                         ) : (
@@ -415,13 +423,13 @@ export const EvidenceList: React.FC = () => {
                         )}
                       </td>
 
-                      <td className="py-4 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          {item.supplementDeadline && <span className="text-xs text-amber-800">Hạn bổ sung · {new Date(item.supplementDeadline).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</span>}
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          {item.supplementDeadline && <span className="text-[11px] text-amber-800 mr-1">Hạn: {new Date(item.supplementDeadline).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</span>}
                           {item.status === 'NEEDS_SUPPLEMENT' && item.supplementDeadline && new Date(item.supplementDeadline) >= new Date() && (
                             <Link
                               to={`/student/evidence/${item.id}/supplement`}
-                              className="px-3 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-xs transition whitespace-nowrap shrink-0"
+                              className="px-2.5 py-1 text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-xs transition whitespace-nowrap shrink-0"
                             >
                               Bổ sung
                             </Link>
@@ -429,9 +437,9 @@ export const EvidenceList: React.FC = () => {
 
                           <Link
                             to={`/student/evidence/${item.id}`}
-                            className="px-3 py-1.5 text-xs font-semibold text-[#1d6fc2] hover:bg-blue-50 rounded-lg border border-blue-200 transition whitespace-nowrap shrink-0"
+                            className="px-2.5 py-1 text-[11px] font-semibold text-[#1d6fc2] hover:bg-blue-50 rounded-lg border border-blue-200 transition whitespace-nowrap shrink-0"
                           >
-                            Xem chi tiết
+                            Chi tiết
                           </Link>
 
                           {/* Cho phép rút hồ sơ khi còn quyền chỉnh sửa và chưa duyệt/bổ sung */}
@@ -439,7 +447,7 @@ export const EvidenceList: React.FC = () => {
                             <button
                               disabled={actionBusyId === item.id}
                               onClick={() => handleWithdraw(item.id)}
-                              className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-amber-600 hover:bg-amber-50 disabled:opacity-40 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
+                              className="px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-amber-600 hover:bg-amber-50 disabled:opacity-40 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               Rút
                             </button>
@@ -450,7 +458,7 @@ export const EvidenceList: React.FC = () => {
                             <button
                               disabled={actionBusyId === item.id}
                               onClick={() => handleDeleteEvidence(item.id)}
-                              className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
+                              className="px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               Xóa
                             </button>
