@@ -78,24 +78,47 @@ def _matches_requirement(key: str, text: str, activity_name: str, criterion: dic
         related = _contains(
             combined,
             (
-                "nghien cuu khoa hoc", "olympic", "hung bien", "cuoc thi",
-                "hackathon", "lap trinh", "sang tao", "giai nhat", "giai nhi",
+                "nghien cuu khoa hoc", "olympic", "olympiad", "hung bien",
+                "hackathon", "lap trinh", "hoc thuat", "khoi nghiep",
+                "sang tao", "ai thuc chien", "giai nhat", "giai nhi",
                 "giai ba", "giai khuyen khich", "huy chuong",
             ),
         )
-        return related and _contains(combined, ("tham gia", "du thi", "dat giai", "giai", "cuoc thi", "hackathon", "huy chuong"))
+        return related and _contains(
+            combined,
+            ("tham gia", "du thi", "dat giai", "giai", "hackathon", "huy chuong", "chung nhan", "certificate", "hoan thanh"),
+        )
     if key == "verifiedActivityCount":
         code = str(criterion.get("code") or "")
         activity_groups = {
-            "8": ("sinh hoat cong dan", "ky nang mem", "giao duc chinh tri", "noi quy"),
-            "9": ("van hoa", "van nghe", "the thao"),
+            "8": (
+                "sinh hoat cong dan", "ky nang mem", "ky nang", "tap huan",
+                "giao duc chinh tri", "noi quy", "hoi thao", "workshop",
+                "toa dam", "chuyen de", "ngay hoi viec lam", "huong nghiep",
+                "seminar", "dao tao",
+            ),
+            "9": (
+                "van hoa", "van nghe", "the thao", "giai chay", "marathon",
+                "chay bo", "bong da", "cau long", "boi loi", "sport", "run",
+                "sinh vien khoe",
+            ),
             "10": ("tuyen truyen", "phong chong toi pham", "te nan xa hoi", "phap luat"),
         }
         specific_terms = activity_groups.get(code)
         if specific_terms and not _contains(combined, specific_terms):
             return False
-        participation = _contains(combined, ("tham gia", "du thi", "tinh nguyen", "hoat dong", "ngay hoi"))
-        organizer = _contains(combined, ("truong", "khoa", "doan", "hoi sinh vien", "ban to chuc"))
+        participation = _contains(
+            combined,
+            (
+                "tham gia", "du thi", "tinh nguyen", "volunteer", "hoat dong",
+                "ngay hoi", "tap huan", "hoi thao", "chung nhan", "certificate",
+                "hoan thanh", "giai chay", "marathon",
+            ),
+        )
+        organizer = _contains(
+            combined,
+            ("truong", "khoa", "doan", "hoi sinh vien", "ban to chuc", "university", "dai hoc", "fpt", "vnexpress"),
+        )
         return participation and (organizer or not specific_terms)
     return None
 
@@ -282,7 +305,7 @@ def evaluate_criterion(
         pred_code = str((ml_prediction or {}).get("predictedCriterionCode") or "")
         pred_conf = float((ml_prediction or {}).get("confidence") or 0.0)
         has_web_support = bool(web_snippet and web_snippet.strip())
-        if (pred_code and target_code and pred_code == target_code and pred_conf >= 0.55) or has_web_support:
+        if (pred_code and target_code and target_code != "5" and pred_code == target_code and pred_conf >= 0.55) or has_web_support:
             scoring_key = required[0] if required else ""
             est_score = _score_for_full_match(config, max_score, scoring_key, f"{text}\n{activity}")
             return _with_ml({

@@ -1,5 +1,18 @@
 # Nhật ký công việc
 
+## 2026-12-30 — Cập nhật Model 4 xoay 360° v2, ngưỡng nguồn web công khai, bộ từ khóa rubric & gộp ô gợi ý AI
+
+- **Phạm vi:**
+  - Nạp Model 4 v2 (`MobileNetV3-Large @ 320px`, 100% trên 296 ảnh / 37 tài liệu) vào [apps/ai-service/model/orientation_360_best.pt](../apps/ai-service/model/orientation_360_best.pt) và [apps/ai-service/model/orientation_360_best.meta.json](../apps/ai-service/model/orientation_360_best.meta.json) (theo Git LFS).
+  - Cập nhật [apps/ai-service/src/pipeline_orchestrator.py](../apps/ai-service/src/pipeline_orchestrator.py): hạ ngưỡng mở khóa nguồn web công khai cho nhóm Giấy chứng nhận từ `>= 15đ` xuống `>= 10đ` để link Fanpage/nguồn công khai hợp lệ (khớp sự kiện & năm) mở khóa trần `79đ` lên mức `GREEN`.
+  - Cập nhật [apps/ai-service/src/criterion_evaluator.py](../apps/ai-service/src/criterion_evaluator.py): mở rộng từ khóa chuẩn cho TC5 (`hackathon`, `lap trinh`, `hung bien`, `hoc thuat`, `ai thuc chien`), TC8 (`tap huan`, `ky nang`, `hoi thao`, `workshop`, `ngay hoi viec lam`), TC9 (`giai chay`, `marathon`, `sinh vien khoe`) và giữ chặn false-positive ở TC5 (`HR Mastermind` vẫn `NOT_MATCHED`) cùng fallback `web_snippet`.
+  - Cập nhật [apps/web/src/pages/student/ScoreReport.tsx](../apps/web/src/pages/student/ScoreReport.tsx): gộp gọn phần fallback cột gợi ý AI (khi chưa có `showDraftEstimate`) thành 1 ô tổng điểm duy nhất chặn trần `maxScore` thay vì lặp danh sách `#1, #2...`.
+  - *(Không đổi hợp đồng API hay schema DB nên không cần sửa `API_CONTRACT.md` / `BUSINESS_RULES.md`.)*
+- **Kiểm chứng:**
+  - `cd apps/ai-service && python -m pytest test_unified.py -k "criterion" -q`: **7/7 PASS**.
+  - `cd apps/backend && npm run build`: **0 lỗi**.
+  - `cd apps/web && npx tsc --noEmit`: **0 lỗi**.
+
 ## 2026-12-30 — Hiển thị điểm ước tính tạm trước khi nộp phiếu phía Sinh viên (Read-Only FE)
 
 - **Phạm vi:**

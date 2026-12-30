@@ -1,6 +1,6 @@
 {
-  "architecture": "mobilenet_v3_small",
-  "inputSize": 224,
+  "architecture": "mobilenet_v3_large",
+  "inputSize": 320,
   "classes": [
     "deg_000",
     "deg_045",
@@ -21,6 +21,19 @@
     270,
     315
   ],
-  "testAccuracy": 0.7893,
-  "macroF1": 0.7894
+  "testAccuracy": 1.0,
+  "macroF1": 1.0,
+  "cardinalAccuracy": 1.0,
+  "wilsonCI95": [
+    0.9872,
+    1.0
+  ],
+  "cpuLatencyP50Ms": 28.48,
+  "modelSizeMB": 16.68,
+  "ppLcnetZeroShot4Deg": {
+    "accuracy": 1.0,
+    "macroF1": 1.0,
+    "cpuP50Ms": 11.072025000089525,
+    "modelSizeMB": 6.47
+  }
 }

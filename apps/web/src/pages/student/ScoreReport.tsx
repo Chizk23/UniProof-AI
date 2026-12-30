@@ -848,14 +848,27 @@ export const ScoreReport: React.FC = () => {
                               )}
                               {assessment?.suggestedScore == null && !showDraftEstimate && !showProcessing && !showOutOfTerm && !showAiRejected && (
                                 criterionEvidences.length ? (
-                                  <div className="space-y-1.5">
-                                    {criterionEvidences.map((evidence, evIdx) => {
+                                  (() => {
+                                    let rawScoreSum = 0;
+                                    let scoredCount = 0;
+                                    let confSum = 0;
+                                    let confCount = 0;
+                                    let analyzedCount = 0;
+                                    let busyCount = 0;
+                                    let firstAiEvidenceId: string | null = null;
+                                    let firstDraftWithFile: Evidence | null = null;
+
+                                    for (const evidence of criterionEvidences) {
                                       const suggestion = evidence.aiSuggestions?.find((item) => item.criterionId === criterion.id || item.criterion?.id === criterion.id) || evidence.aiSuggestions?.[0];
                                       const storedOcr = (evidence as any).ocrResults?.[0];
                                       const job = evidence.aiProcessingJobs?.[0];
                                       const testResult = aiTestResults[evidence.id];
                                       const testSuggestion = testResult?.suggestions.find((item) => item.criterionId === criterion.id);
                                       const hasAiData = Boolean(testResult || suggestion || storedOcr);
+                                      if (hasAiData) {
+                                        analyzedCount += 1;
+                                        if (!firstAiEvidenceId) firstAiEvidenceId = evidence.id;
+                                      }
                                       const confPct = testSuggestion?.confidenceScore != null
                                         ? Math.round(testSuggestion.confidenceScore * 100)
                                         : suggestion?.confidenceScore != null
@@ -863,51 +876,78 @@ export const ScoreReport: React.FC = () => {
                                         : testResult?.analysis.aiConfidenceScore != null
                                         ? Math.round(testResult.analysis.aiConfidenceScore)
                                         : null;
+                                      if (confPct != null) {
+                                        confSum += confPct;
+                                        confCount += 1;
+                                      }
                                       const scoreVal = testSuggestion?.suggestedScore ?? suggestion?.suggestedScore ?? null;
+                                      if (scoreVal != null) {
+                                        rawScoreSum += Number(scoreVal);
+                                        scoredCount += 1;
+                                      }
                                       const isBusy = aiTestingEvidenceId === evidence.id || job?.status === 'PROCESSING' || job?.status === 'QUEUED' || evidence.status === 'PROCESSING';
+                                      if (isBusy) busyCount += 1;
+                                      if (!firstDraftWithFile && evidence.status === 'DRAFT' && Boolean(evidence.files?.length)) {
+                                        firstDraftWithFile = evidence;
+                                      }
+                                    }
 
-                                      return (
-                                        <div key={evidence.id} className="rounded-md border border-slate-100 bg-slate-50/70 px-2 py-1.5">
-                                          <div className="flex items-center justify-between gap-1">
-                                            <span className="font-semibold text-slate-700 truncate">
-                                              {criterionEvidences.length > 1 ? `#${evIdx + 1} · ` : ''}
-                                              {scoreVal != null
-                                                ? `Gợi ý ${scoreVal}đ`
-                                                : confPct != null
-                                                ? `Tin cậy ${confPct}%`
-                                                : isBusy
-                                                ? 'Đang phân tích…'
-                                                : 'Chưa phân tích'}
-                                            </span>
-                                          </div>
-                                          <div className="mt-1">
-                                            {hasAiData ? (
-                                              <button
-                                                type="button"
-                                                onClick={() => setExpandedAiEvidenceId(evidence.id)}
-                                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline"
-                                              >
-                                                <Eye className="h-3 w-3" />
-                                                Chi tiết AI
-                                              </button>
-                                            ) : evidence.status === 'DRAFT' && Boolean(evidence.files?.length) ? (
-                                              <button
-                                                type="button"
-                                                disabled={!canWrite || aiTestingEvidenceId !== null}
-                                                onClick={() => {
-                                                  void testEvidenceAi(evidence).then((ok) => { if (ok) setExpandedAiEvidenceId(evidence.id); });
-                                                }}
-                                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline disabled:opacity-50"
-                                              >
-                                                <Sparkles className="h-3 w-3" />
-                                                {aiTestingEvidenceId === evidence.id ? 'Đang phân tích…' : 'Phân tích'}
-                                              </button>
-                                            ) : null}
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
+                                    const cappedSuggested = Math.min(criterion.maxScore, Math.round(rawScoreSum * 10) / 10);
+                                    const avgConfPct = confCount > 0 ? Math.round(confSum / confCount) : null;
+
+                                    return (
+                                      <div className="rounded-md border border-slate-100 bg-slate-50/80 px-2 py-2 space-y-1">
+                                        {scoredCount > 0 ? (
+                                          <strong className={`block font-bold text-xs ${cappedSuggested > 0 ? 'text-blue-800' : 'text-slate-700'}`}>
+                                            {cappedSuggested} / {criterion.maxScore} đ
+                                          </strong>
+                                        ) : avgConfPct != null ? (
+                                          <strong className="block font-semibold text-xs text-slate-700">
+                                            Tin cậy {avgConfPct}%
+                                          </strong>
+                                        ) : busyCount > 0 ? (
+                                          <span className="block font-semibold text-slate-600">Đang phân tích…</span>
+                                        ) : (
+                                          <span className="block font-semibold text-slate-500">Chưa phân tích</span>
+                                        )}
+                                        <span className="block text-[10px] text-slate-500">
+                                          {busyCount > 0
+                                            ? `Đang xử lý ${busyCount}/${criterionEvidences.length} minh chứng`
+                                            : `Tổng từ ${criterionEvidences.length} minh chứng`}
+                                        </span>
+                                        {analyzedCount > 0 ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              if (criterionEvidences.length === 1 && firstAiEvidenceId) {
+                                                setExpandedAiEvidenceId(firstAiEvidenceId);
+                                              } else {
+                                                openEvidenceManager(criterion);
+                                              }
+                                            }}
+                                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline"
+                                          >
+                                            <Eye className="h-3 w-3" />
+                                            {criterionEvidences.length === 1 ? 'Chi tiết AI' : `Chi tiết AI (${analyzedCount})`}
+                                          </button>
+                                        ) : firstDraftWithFile ? (
+                                          <button
+                                            type="button"
+                                            disabled={!canWrite || aiTestingEvidenceId !== null}
+                                            onClick={() => {
+                                              if (!firstDraftWithFile) return;
+                                              const target = firstDraftWithFile;
+                                              void testEvidenceAi(target).then((ok) => { if (ok) setExpandedAiEvidenceId(target.id); });
+                                            }}
+                                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#1D6FC2] hover:underline disabled:opacity-50"
+                                          >
+                                            <Sparkles className="h-3 w-3" />
+                                            {aiTestingEvidenceId === firstDraftWithFile.id ? 'Đang phân tích…' : 'Phân tích'}
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                    );
+                                  })()
                                 ) : (
                                   <span className="text-slate-400">Chưa có căn cứ</span>
                                 )

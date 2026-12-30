@@ -1148,16 +1148,16 @@ class UnifiedPipelineOrchestrator:
                 {"component": "ocr", "label": "Trích xuất văn bản OCR tiếng Việt", "weight": 10.0, "score": 10.0 if ocr_ok else 0.0, "detail": "Đọc được nội dung chữ từ giấy" if ocr_ok else "Chưa đọc được chữ", "source": "ocrExtraction", "status": "PASS" if ocr_ok else "FAIL"},
                 {"component": "name_match", "label": "Khớp họ tên sinh viên (≥ 85%)", "weight": 20.0, "score": 20.0 if name_ok else 0.0, "detail": f"Tỷ lệ khớp {round(ocr.nameMatchRatio)}%", "source": "OCR + hồ sơ sinh viên", "status": "PASS" if name_ok else "REVIEW"},
                 {"component": "document_marks", "label": "Con dấu đỏ / Chữ ký xác nhận", "weight": 10.0, "score": 10.0 if has_mark else 0.0, "detail": ("Có dấu đỏ & chữ ký" if (has_seal and has_sig) else ("Có dấu đỏ" if has_seal else ("Có chữ ký" if has_sig else "Chưa thấy rõ dấu đỏ/chữ ký"))), "source": "documentMarks", "status": "PASS" if has_mark else "REVIEW"},
-                {"component": "public_source", "label": "Đối chiếu nguồn web công khai", "weight": 20.0, "score": web_pts, "detail": (f"{web.articleTitle} (+{int(web_pts)}đ)" if web_pts > 0 and web.articleTitle else (f"Khớp nguồn công khai (+{int(web_pts)}đ)" if web_pts > 0 else "Chưa tìm thấy nguồn web khớp")), "source": "webVerification", "status": "PASS" if web_pts >= 15 else ("REVIEW" if web_pts > 0 else "NOT_CHECKED")},
+                {"component": "public_source", "label": "Đối chiếu nguồn web công khai", "weight": 20.0, "score": web_pts, "detail": (f"{web.articleTitle} (+{int(web_pts)}đ)" if web_pts > 0 and web.articleTitle else (f"Khớp nguồn công khai (+{int(web_pts)}đ)" if web_pts > 0 else "Chưa tìm thấy nguồn web khớp")), "source": "webVerification", "status": "PASS" if web_pts >= 10 else ("REVIEW" if web_pts > 0 else "NOT_CHECKED")},
                 {"component": "student_code_bonus", "label": "Khớp MSSV (cộng thêm nếu có)", "weight": 10.0, "score": 10.0 if code_ok else 0.0, "detail": f"Khớp MSSV {ocr.studentCodeExtracted}" if code_ok else "Không có MSSV trên giấy (không bị trừ điểm)", "source": "OCR + hồ sơ sinh viên", "status": "PASS" if code_ok else "NOT_CHECKED"},
                 {"component": "qr_bonus", "label": "Mã QR xác minh (cộng thêm nếu có)", "weight": 10.0, "score": 10.0 if qr_ok else 0.0, "detail": "QR hợp lệ & khớp hoạt động" if qr_ok else "Không có mã QR trên giấy (không bị trừ điểm)", "source": "qrVerification", "status": "PASS" if qr_ok else "NOT_CHECKED"},
                 {"component": "tamper_penalty", "label": "Phân tích chỉnh sửa ảnh (Forensics)", "weight": 25.0, "score": tamper_penalty, "detail": "Phát hiện dấu hiệu chỉnh sửa (-25đ)" if forensics.isTampered else "Chưa phát hiện chỉnh sửa", "source": "forensicCheck", "status": "FAIL" if forensics.isTampered else "PASS"},
             ]
-            has_source_ok = bool(web_pts >= 15.0 or qr_ok)
+            has_source_ok = bool(web_pts >= 10.0 or qr_ok)
             if not (name_ok and has_source_ok):
                 cap_score = 79.0
                 cap_reason = (
-                    "Chưa có nguồn web chính thống/báo chí hoặc QR xác minh -> khóa trần 79đ (VÀNG MẠNH, chờ cán bộ)"
+                    "Chưa tìm thấy link web đối chứng hoặc QR xác minh -> khóa trần 79đ (VÀNG MẠNH, chờ cán bộ)"
                     if name_ok
                     else "Chưa khớp tên sinh viên ≥ 85% -> khóa trần 79đ (chờ cán bộ)"
                 )
